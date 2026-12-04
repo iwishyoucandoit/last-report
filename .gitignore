@@ -1,0 +1,6 @@
+# Keep local planning and reference materials out of the website repository.
+*.pdf
+*.docx
+*.png
+tmp/
+航價誌-高保真介面模擬.html

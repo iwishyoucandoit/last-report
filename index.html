@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103a46">
+  <meta name="description" content="以彈性日期比較台北出發的示範航班。">
+  <title>航價誌｜機票比價</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#search-form">跳至搜尋表單</a>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="航價誌首頁">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <span class="brand-name">航價誌<small>FAREWISE</small></span>
+    </a>
+    <nav class="main-nav" aria-label="主要導覽">
+      <a class="nav-link active" href="#search-form">航班比價</a>
+    </nav>
+    <div class="account-actions">
+      <button class="button button-quiet saved-button" id="saved-searches-button" type="button" hidden>已保存搜尋</button>
+      <button class="button button-login" id="login-button" type="button">Google 登入</button>
+    </div>
+  </header>
+
+  <main class="page-shell" id="top">
+    <section class="search-hero" aria-labelledby="hero-title">
+      <div class="hero-orbit orbit-one" aria-hidden="true"></div>
+      <div class="hero-orbit orbit-two" aria-hidden="true"></div>
+      <div class="hero-heading">
+        <div>
+          <p class="eyebrow">FLIGHT SEARCH · TAIWAN</p>
+          <h1 id="hero-title">找到更適合你的航班</h1>
+          <p class="hero-subtitle">比較彈性日期與多個機場，讓行程選擇更簡單。</p>
+        </div>
+        <div class="trip-switch" role="group" aria-label="行程類型">
+          <button type="button" class="trip-option active" data-trip="roundTrip" aria-pressed="true">來回</button>
+          <button type="button" class="trip-option" data-trip="oneWay" aria-pressed="false">單程</button>
+        </div>
+      </div>
+
+      <form id="search-form" novalidate>
+        <div class="form-grid locations-grid">
+          <div class="form-field location-field">
+            <label for="origin-input">出發城市／機場</label>
+            <div class="location-entry">
+              <input id="origin-input" list="location-options" autocomplete="off" placeholder="輸入城市或 IATA 代碼" aria-describedby="origin-help">
+              <button class="swap-button" id="swap-locations" type="button" aria-label="交換出發地和目的地">⇄</button>
+            </div>
+            <div class="airport-chips" id="origin-chips" aria-label="已選出發機場"></div>
+            <span class="field-help" id="origin-help">例如：台北、桃園或 TPE</span>
+          </div>
+          <div class="form-field location-field">
+            <label for="destination-input">目的城市／機場</label>
+            <div class="location-entry">
+              <input id="destination-input" list="location-options" autocomplete="off" placeholder="輸入城市或 IATA 代碼" aria-describedby="destination-help">
+            </div>
+            <div class="airport-chips" id="destination-chips" aria-label="已選目的機場"></div>
+            <span class="field-help" id="destination-help">城市可展開並移除個別機場</span>
+          </div>
+        </div>
+        <datalist id="location-options"></datalist>
+
+        <div class="form-grid date-grid">
+          <div class="form-field">
+            <label for="outbound-start">去程日期區間</label>
+            <div class="date-range">
+              <input id="outbound-start" type="date" required aria-label="去程開始日期">
+              <span aria-hidden="true">至</span>
+              <input id="outbound-end" type="date" required aria-label="去程結束日期">
+            </div>
+            <span class="field-help">含起訖日，最多 3 天</span>
+          </div>
+          <div class="form-field return-field" id="return-field">
+            <label for="return-start">回程日期區間</label>
+            <div class="date-range">
+              <input id="return-start" type="date" aria-label="回程開始日期">
+              <span aria-hidden="true">至</span>
+              <input id="return-end" type="date" aria-label="回程結束日期">
+            </div>
+            <span class="field-help">回程起飛日須晚於去程</span>
+          </div>
+        </div>
+
+        <div class="form-grid traveler-grid">
+          <div class="form-field passenger-field">
+            <label for="adult-count">成人</label>
+            <div class="stepper">
+              <button type="button" data-stepper="adult-count" data-delta="-1" aria-label="減少成人">−</button>
+              <input id="adult-count" type="number" min="0" max="9" value="1" inputmode="numeric">
+              <button type="button" data-stepper="adult-count" data-delta="1" aria-label="增加成人">+</button>
+            </div>
+            <span class="field-help">12 歲以上</span>
+          </div>
+          <div class="form-field passenger-field">
+            <label for="child-count">兒童</label>
+            <div class="stepper">
+              <button type="button" data-stepper="child-count" data-delta="-1" aria-label="減少兒童">−</button>
+              <input id="child-count" type="number" min="0" max="8" value="0" inputmode="numeric">
+              <button type="button" data-stepper="child-count" data-delta="1" aria-label="增加兒童">+</button>
+            </div>
+            <span class="field-help">2–11 歲，需填年齡</span>
+          </div>
+          <div class="form-field passenger-field">
+            <label for="infant-count">嬰兒</label>
+            <div class="stepper">
+              <button type="button" data-stepper="infant-count" data-delta="-1" aria-label="減少嬰兒">−</button>
+              <input id="infant-count" type="number" min="0" max="8" value="0" inputmode="numeric">
+              <button type="button" data-stepper="infant-count" data-delta="1" aria-label="增加嬰兒">+</button>
+            </div>
+            <span class="field-help">未滿 2 歲</span>
+          </div>
+          <div class="form-field cabin-field">
+            <label>艙等</label>
+            <div class="fixed-value"><span class="cabin-dot"></span> 經濟艙 <small>首版提供</small></div>
+            <span class="field-help">依規格固定為經濟艙</span>
+          </div>
+        </div>
+        <div class="child-ages" id="child-ages" hidden></div>
+
+        <div class="hero-footer">
+          <label class="check-control">
+            <input id="include-connections" type="checkbox">
+            <span class="custom-check" aria-hidden="true"></span>
+            <span>包含轉機 <small>最多一次，可能跨航空公司</small></span>
+          </label>
+          <span class="hero-spacer"></span>
+          <button class="button button-quiet hero-save" id="save-search-button" type="button">保存搜尋條件</button>
+          <button class="button button-primary search-button" type="submit">
+            <span>搜尋示範航班</span><span aria-hidden="true">→</span>
+          </button>
+        </div>
+        <div class="form-errors" id="form-errors" role="alert" aria-live="polite" hidden></div>
+      </form>
+    </section>
+
+    <div class="demo-notice" role="note">
+      <span class="notice-icon" aria-hidden="true">i</span>
+      <p><strong>範例資料</strong> 此頁使用本機模擬航班與票價，非即時供位或正式報價；不提供訂票或外部連結。</p>
+      <span class="notice-updated" id="data-updated"></span>
+    </div>
+
+    <section class="results-section" id="results-section" aria-labelledby="results-title">
+      <div class="results-heading">
+        <div>
+          <p class="eyebrow eyebrow-light">COMPARE FLIGHTS</p>
+          <h2 id="results-title">航班搜尋結果</h2>
+          <p class="results-subtitle" id="search-summary">依日期區間搜尋可用的示範行程</p>
+        </div>
+        <div class="results-meta">
+          <span class="result-count" id="result-count">0 筆結果</span>
+          <span class="updated-time" id="search-updated"></span>
+        </div>
+      </div>
+      <div class="results-layout">
+        <aside class="filter-aside" aria-label="搜尋結果篩選">
+          <details class="filter-panel" open>
+            <summary>
+              <span>篩選條件</span>
+              <button type="button" id="clear-filters" class="text-button">清除全部</button>
+            </summary>
+            <div class="filter-content">
+              <section class="filter-group">
+                <h3>航空公司</h3>
+                <div id="airline-filters" class="checkbox-list"></div>
+              </section>
+              <section class="filter-group">
+                <h3>去程起飛時間 <small>當地時間</small></h3>
+                <div class="time-pair">
+                  <label><span class="sr-only">去程起飛最早時間</span><input type="time" id="out-depart-from"></label>
+                  <span>至</span>
+                  <label><span class="sr-only">去程起飛最晚時間</span><input type="time" id="out-depart-to"></label>
+                </div>
+              </section>
+              <section class="filter-group">
+                <h3>去程抵達時間 <small>當地時間</small></h3>
+                <div class="time-pair">
+                  <label><span class="sr-only">去程抵達最早時間</span><input type="time" id="out-arrive-from"></label>
+                  <span>至</span>
+                  <label><span class="sr-only">去程抵達最晚時間</span><input type="time" id="out-arrive-to"></label>
+                </div>
+              </section>
+              <section class="filter-group" id="return-filters">
+                <h3>回程時間 <small>當地時間</small></h3>
+                <label class="filter-label" for="return-depart-from">起飛時段</label>
+                <div class="time-pair">
+                  <label><span class="sr-only">回程起飛最早時間</span><input type="time" id="return-depart-from"></label>
+                  <span>至</span>
+                  <label><span class="sr-only">回程起飛最晚時間</span><input type="time" id="return-depart-to"></label>
+                </div>
+                <label class="filter-label second-filter-label" for="return-arrive-from">抵達時段</label>
+                <div class="time-pair">
+                  <label><span class="sr-only">回程抵達最早時間</span><input type="time" id="return-arrive-from"></label>
+                  <span>至</span>
+                  <label><span class="sr-only">回程抵達最晚時間</span><input type="time" id="return-arrive-to"></label>
+                </div>
+              </section>
+              <section class="filter-group">
+                <h3>飛行時間 <small>小時</small></h3>
+                <label class="filter-label" for="out-duration-min">去程，最短至最長</label>
+                <div class="number-pair">
+                  <input type="number" id="out-duration-min" min="0" max="48" step="0.5" placeholder="不限">
+                  <span>至</span>
+                  <input type="number" id="out-duration-max" min="0" max="48" step="0.5" placeholder="不限">
+                </div>
+                <div id="return-duration-fields">
+                  <label class="filter-label second-filter-label" for="return-duration-min">回程，最短至最長</label>
+                  <div class="number-pair">
+                    <input type="number" id="return-duration-min" min="0" max="48" step="0.5" placeholder="不限">
+                    <span>至</span>
+                    <input type="number" id="return-duration-max" min="0" max="48" step="0.5" placeholder="不限">
+                  </div>
+                </div>
+              </section>
+              <section class="filter-group">
+                <h3>最高台幣總價</h3>
+                <label class="price-input-wrap" for="max-price">
+                  <span>NT$</span><input type="number" id="max-price" min="0" step="100" placeholder="不限" inputmode="numeric">
+                </label>
+                <p class="filter-hint">依整組旅客含稅總價篩選</p>
+              </section>
+            </div>
+          </details>
+        </aside>
+
+        <div class="results-main">
+          <div class="results-toolbar">
+            <div class="result-status" id="result-status" role="status" aria-live="polite">尚未搜尋</div>
+            <div class="sort-description"><span class="sort-icon" aria-hidden="true">↕</span>依去程日期、回程日期與台幣總價排序</div>
+          </div>
+          <div class="results-list" id="results-list"></div>
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-icon" aria-hidden="true">⌕</div>
+            <h3>找不到符合條件的示範航班</h3>
+            <p>試著放寬日期、移除部分篩選條件，或選擇其他機場。</p>
+            <button type="button" id="retry-search" class="button button-outline">重新搜尋</button>
+          </div>
+          <div class="loading-state" id="loading-state" hidden>
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <span>正在比對範例行程…</span>
+          </div>
+          <div class="error-state" id="search-error" hidden role="alert">
+            <p>搜尋暫時無法完成，請稍後重試。</p>
+            <button type="button" id="retry-search-error" class="button button-outline">重試</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <footer class="site-footer">
+      <span>航價誌 Farewise</span>
+      <span>所有航班與票價均為介面操作用範例資料</span>
+    </footer>
+  </main>
+
+  <dialog class="modal" id="auth-dialog" aria-labelledby="auth-title">
+    <div class="modal-head">
+      <div>
+        <p class="eyebrow eyebrow-light">SIGN IN</p>
+        <h2 id="auth-title">登入以保存搜尋</h2>
+      </div>
+      <button type="button" class="icon-button" data-close-dialog="auth-dialog" aria-label="關閉登入視窗">×</button>
+    </div>
+    <p class="modal-copy">本階段使用模擬登入服務，尚未連接 Firebase。匿名搜尋仍可正常使用。</p>
+    <button type="button" class="button button-google" id="mock-google-login"><span class="google-mark">G</span>以示範 Google 帳號繼續</button>
+    <button type="button" class="button button-quiet modal-cancel" data-close-dialog="auth-dialog">稍後再說</button>
+  </dialog>
+
+  <dialog class="modal saved-modal" id="saved-dialog" aria-labelledby="saved-title">
+    <div class="modal-head">
+      <div>
+        <p class="eyebrow eyebrow-light">MY SEARCHES</p>
+        <h2 id="saved-title">已保存搜尋</h2>
+      </div>
+      <button type="button" class="icon-button" data-close-dialog="saved-dialog" aria-label="關閉保存清單">×</button>
+    </div>
+    <p class="modal-copy">只保存搜尋條件，不保存航班結果或票價快照。</p>
+    <div class="saved-list" id="saved-list"></div>
+    <div class="saved-empty" id="saved-empty" hidden>目前沒有保存的搜尋條件。</div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
