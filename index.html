@@ -67,18 +67,18 @@
           <div class="form-field">
             <label for="outbound-start">去程日期區間</label>
             <div class="date-range">
-              <input id="outbound-start" type="date" required aria-label="去程開始日期">
+              <span class="date-input-wrap is-empty"><input id="outbound-start" type="date" required aria-label="去程開始日期"><span class="date-empty-label" aria-hidden="true">選擇日期</span></span>
               <span aria-hidden="true">至</span>
-              <input id="outbound-end" type="date" required aria-label="去程結束日期">
+              <span class="date-input-wrap is-empty"><input id="outbound-end" type="date" required aria-label="去程結束日期"><span class="date-empty-label" aria-hidden="true">選擇日期</span></span>
             </div>
             <span class="field-help">含起訖日，最多 3 天</span>
           </div>
           <div class="form-field return-field" id="return-field">
             <label for="return-start">回程日期區間</label>
             <div class="date-range">
-              <input id="return-start" type="date" aria-label="回程開始日期">
+              <span class="date-input-wrap is-empty"><input id="return-start" type="date" required aria-label="回程開始日期"><span class="date-empty-label" aria-hidden="true">選擇日期</span></span>
               <span aria-hidden="true">至</span>
-              <input id="return-end" type="date" aria-label="回程結束日期">
+              <span class="date-input-wrap is-empty"><input id="return-end" type="date" required aria-label="回程結束日期"><span class="date-empty-label" aria-hidden="true">選擇日期</span></span>
             </div>
             <span class="field-help">回程起飛日須晚於去程</span>
           </div>
@@ -89,7 +89,7 @@
             <label for="adult-count">成人</label>
             <div class="stepper">
               <button type="button" data-stepper="adult-count" data-delta="-1" aria-label="減少成人">−</button>
-              <input id="adult-count" type="number" min="0" max="9" value="1" inputmode="numeric">
+              <input id="adult-count" type="number" min="1" max="9" value="1" inputmode="numeric">
               <button type="button" data-stepper="adult-count" data-delta="1" aria-label="增加成人">+</button>
             </div>
             <span class="field-help">12 歲以上</span>
@@ -138,7 +138,7 @@
 
     <div class="demo-notice" role="note">
       <span class="notice-icon" aria-hidden="true">i</span>
-      <p><strong>範例資料</strong> 此頁使用本機模擬航班與票價，非即時供位或正式報價；不提供訂票或外部連結。</p>
+      <p id="demo-notice-copy"><strong>範例資料</strong> 此頁使用本機模擬航班與票價，非即時供位或正式報價；不提供訂票或外部連結。</p>
       <span class="notice-updated" id="data-updated"></span>
     </div>
 
@@ -162,6 +162,7 @@
               <button type="button" id="clear-filters" class="text-button">清除全部</button>
             </summary>
             <div class="filter-content">
+              <div class="filter-errors" id="filter-errors" role="alert" aria-live="polite" hidden></div>
               <section class="filter-group">
                 <h3>航空公司</h3>
                 <div id="airline-filters" class="checkbox-list"></div>
@@ -233,13 +234,13 @@
           <div class="results-list" id="results-list"></div>
           <div class="empty-state" id="empty-state" hidden>
             <div class="empty-icon" aria-hidden="true">⌕</div>
-            <h3>找不到符合條件的示範航班</h3>
+            <h3>找不到符合條件的航班</h3>
             <p>試著放寬日期、移除部分篩選條件，或選擇其他機場。</p>
             <button type="button" id="retry-search" class="button button-outline">重新搜尋</button>
           </div>
           <div class="loading-state" id="loading-state" hidden>
             <span class="loading-spinner" aria-hidden="true"></span>
-            <span>正在比對範例行程…</span>
+            <span>正在搜尋航班…</span>
           </div>
           <div class="error-state" id="search-error" hidden role="alert">
             <p>搜尋暫時無法完成，請稍後重試。</p>
@@ -250,7 +251,7 @@
     </section>
     <footer class="site-footer">
       <span>航價誌 Farewise</span>
-      <span>所有航班與票價均為介面操作用範例資料</span>
+      <span id="site-data-note">所有航班與票價均為介面操作用範例資料</span>
     </footer>
   </main>
 

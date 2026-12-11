@@ -114,11 +114,71 @@ export const LOCATION_OPTIONS = CITIES.flatMap((city) => [
   })),
 ]);
 
+let airportCatalogLoaded = false;
+
+export async function loadAirportCatalog() {
+  if (airportCatalogLoaded) return true;
+  try {
+    const response = await fetch("./functions/airport-catalog.json", { cache: "no-cache" });
+    if (!response.ok) return false;
+    const catalog = await response.json();
+    const cityIndex = new Map(CITIES.map((city) => [city.id, city]));
+    for (const row of catalog.airports ?? []) {
+      const code = row.code;
+      const previous = AIRPORTS[code];
+      const municipality = row.municipality?.trim() || row.region?.split("-").at(-1) || code;
+      const countryCode = row.countryCode || "XX";
+      const cityId = previous?.cityId ?? [countryCode, row.region || "", municipality].join(":").toLocaleLowerCase();
+      let city = cityIndex.get(cityId);
+      if (!city) {
+        city = {
+          id: cityId,
+          name: municipality + (row.country ? ", " + row.country : ""),
+          airportCodes: [],
+        };
+        cityIndex.set(cityId, city);
+        CITIES.push(city);
+        LOCATION_OPTIONS.push({ value: city.name + "（所有機場）", kind: "city", cityId });
+      }
+      if (!city.airportCodes.includes(code)) city.airportCodes.push(code);
+      AIRPORTS[code] = {
+        ...previous,
+        code,
+        name: previous?.name ?? row.name,
+        cityId,
+        municipality,
+        countryCode,
+        country: row.country || countryCode,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        type: row.type,
+        timezone: previous?.timezone ?? "UTC",
+        utcOffsetMinutes: previous?.utcOffsetMinutes ?? 0,
+      };
+      if (!previous) {
+        LOCATION_OPTIONS.push({
+          value: row.name + " " + code + " · " + municipality + ", " + (row.country || countryCode),
+          kind: "airport",
+          airportCode: code,
+        });
+      }
+    }
+    airportCatalogLoaded = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getCityName(cityId) {
   return CITIES.find((city) => city.id === cityId)?.name ?? cityId;
 }
 
 export function airportLabel(code) {
   const airport = AIRPORTS[code];
-  return airport ? airport.name + " " + airport.code : code;
+  if (!airport) return code;
+  const location = airport.municipality && airport.country
+    ? " · " + airport.municipality + ", " + airport.country
+    : "";
+  return airport.name + " " + airport.code + location;
 }

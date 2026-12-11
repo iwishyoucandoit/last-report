@@ -70,13 +70,20 @@ h1, h2, h3, p { margin-top: 0; }
 .location-entry input::placeholder { color: #a0afb0; font-size: 12px; font-weight: 500; }
 .swap-button { flex: 0 0 auto; width: 31px; height: 31px; color: var(--teal); background: #f1faf6; border: 1px solid #d9eee6; border-radius: 50%; font-size: 18px; line-height: 1; }
 .field-help { display: block; margin-top: 5px; color: #91a1a3; font-size: 9px; }
+.form-field input[aria-invalid="true"], .filter-content input[aria-invalid="true"] { outline: 2px solid #c84e48; outline-offset: 1px; }
+.filter-errors { grid-column: 1 / -1; margin: 9px 0 0; padding: 9px 11px; color: #8b302a; background: #fff0ed; border: 1px solid #f1c5bd; border-radius: 8px; font-size: 10px; }
+.filter-errors ul { margin: 0; padding-left: 17px; }
 .airport-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; min-height: 25px; }
 .airport-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 9px; color: #24685f; background: #e8f5f0; border-radius: 20px; font-size: 9px; font-weight: 700; }
 .airport-chip button { width: 17px; height: 17px; padding: 0; color: #648880; border: 0; border-radius: 50%; background: transparent; line-height: 1; }
 .airport-chip button:hover { color: #873e30; background: #f7dfd8; }
 .date-range { display: flex; align-items: center; gap: 7px; }
-.date-range input { min-width: 0; width: 44%; padding: 4px 0; color: var(--ink); background: transparent; border: 0; font-weight: 700; font-size: 12px; }
-.date-range span { color: #91a1a3; font-size: 10px; }
+.date-input-wrap { position: relative; flex: 1 1 0; min-width: 0; }
+.date-input-wrap input { width: 100%; min-width: 0; padding: 4px 0; color: var(--ink); background: transparent; border: 0; font-weight: 700; font-size: 12px; }
+.date-input-wrap.is-empty input, .date-input-wrap.is-empty input::-webkit-datetime-edit { color: transparent; }
+.date-empty-label { position: absolute; inset: 50% auto auto 0; color: #91a1a3; font-size: 11px; line-height: 1; transform: translateY(-50%); pointer-events: none; }
+.date-input-wrap:not(.is-empty) .date-empty-label { display: none; }
+.date-range > span:not(.date-input-wrap) { color: #91a1a3; font-size: 10px; }
 .return-field.is-hidden { display: none; }
 .passenger-field { padding-bottom: 8px; }
 .stepper { display: grid; grid-template-columns: 27px minmax(28px, 1fr) 27px; align-items: center; gap: 4px; }
@@ -158,6 +165,7 @@ h1, h2, h3, p { margin-top: 0; }
 .carrier-avatar.carrier-alpha { background: #087d78; }
 .carrier-avatar.carrier-bravo { background: #a74658; }
 .carrier-avatar.carrier-charlie { background: #dc8b43; }
+.carrier-avatar.carrier-generic { background: #497983; }
 .leg-carriers { min-width: 0; color: #294a53; font-size: 10px; font-weight: 800; }
 .leg-carriers small { display: block; margin-top: 2px; color: #95a4a5; font-size: 8px; font-weight: 500; }
 .leg-route { display: grid; grid-template-columns: auto minmax(68px, 1fr) auto; gap: 8px; align-items: center; }

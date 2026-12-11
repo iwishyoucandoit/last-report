@@ -4,3 +4,7 @@
 *.png
 tmp/
 航價誌-高保真介面模擬.html
+node_modules/
+.firebase/
+firebase-debug.log
+firebase-debug.*.log

@@ -6,14 +6,17 @@ import {
   LOCATION_OPTIONS,
   airportLabel,
   getCityName,
+  loadAirportCatalog,
 } from "./data.js";
 import {
   filterMockFlights,
   formatDuration,
   searchMockFlights,
+  validateFlightFilters,
   validateSearchRequest,
 } from "./search-engine.js";
 import { LocalSearchRepository, MockAuthService } from "./mock-services.js";
+import { hasOfficialSearchBackend, searchOfficialFlights } from "./flight-service.js";
 
 const byId = (id) => document.getElementById(id);
 const auth = new MockAuthService();
@@ -24,15 +27,58 @@ const state = {
   destinationAirportCodes: ["NRT", "HND"],
   allResults: [],
   currentRequest: null,
+  dataSource: "mock",
   pendingSave: null,
   toastTimer: null,
 };
 
 function dateAfter(days) {
-  const date = new Date();
-  date.setHours(12, 0, 0, 0);
-  date.setDate(date.getDate() + days);
+  return isoDateAfter(todayIsoDate(), days);
+}
+
+function isoDateAfter(value, days) {
+  if (!value) return "";
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
+}
+
+function todayIsoDate() {
+  const date = new Date();
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+function clampDateInput(input) {
+  if (!input.value) return;
+  if (input.min && input.value < input.min) input.value = input.min;
+  if (input.max && input.value > input.max) input.value = input.max;
+}
+
+function updateDatePlaceholders() {
+  document.querySelectorAll(".date-input-wrap").forEach((wrapper) => {
+    wrapper.classList.toggle("is-empty", !wrapper.querySelector("input").value);
+  });
+}
+
+function updateDateConstraints() {
+  const today = todayIsoDate();
+  const outboundStartInput = byId("outbound-start");
+  const outboundEnd = byId("outbound-end");
+  const returnStart = byId("return-start");
+  const returnEnd = byId("return-end");
+  outboundStartInput.min = today;
+  clampDateInput(outboundStartInput);
+  const outboundStart = outboundStartInput.value;
+  outboundEnd.min = outboundStart || today;
+  outboundEnd.max = outboundStart ? isoDateAfter(outboundStart, 2) : "";
+  clampDateInput(outboundEnd);
+  const earliestReturn = outboundStart ? isoDateAfter(outboundStart, 1) : today;
+  returnStart.min = earliestReturn > today ? earliestReturn : today;
+  clampDateInput(returnStart);
+  returnEnd.min = returnStart.value || returnStart.min;
+  returnEnd.max = returnStart.value ? isoDateAfter(returnStart.value, 2) : "";
+  clampDateInput(returnEnd);
+  updateDatePlaceholders();
 }
 
 function setDefaultDates() {
@@ -165,6 +211,7 @@ function renderChildAgeInputs(restore = null) {
 
 function showFormErrors(errors) {
   const box = byId("form-errors");
+  document.querySelectorAll("#search-form [aria-invalid='true']").forEach((element) => element.removeAttribute("aria-invalid"));
   if (!errors.length) {
     box.hidden = true;
     box.innerHTML = "";
@@ -173,6 +220,18 @@ function showFormErrors(errors) {
   }
   box.hidden = false;
   box.innerHTML = "<ul>" + errors.map((message) => "<li>" + escapeHTML(message) + "</li>").join("") + "</ul>";
+  const invalidDateInputs = new Set();
+  for (const message of errors) {
+    if (message.includes("去程") && message.includes("日期")) {
+      invalidDateInputs.add("outbound-start");
+      invalidDateInputs.add("outbound-end");
+    }
+    if (message.includes("回程") && message.includes("日期")) {
+      invalidDateInputs.add("return-start");
+      invalidDateInputs.add("return-end");
+    }
+  }
+  invalidDateInputs.forEach((id) => byId(id).setAttribute("aria-invalid", "true"));
   const firstInvalid = document.querySelector("#search-form input:invalid, #search-form [aria-invalid='true']");
   firstInvalid?.focus();
 }
@@ -230,10 +289,10 @@ function renderAirlineFilters() {
   const selected = new Set([...document.querySelectorAll(".airline-filter:checked")].map((input) => input.value));
   const counts = new Map();
   state.allResults.forEach((plan) => plan.carriers.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1)));
-  const entries = [...counts.entries()].sort((a, b) => AIRLINES[a[0]].name.localeCompare(AIRLINES[b[0]].name, "zh-Hant"));
+  const entries = [...counts.entries()].sort((a, b) => (AIRLINES[a[0]]?.name ?? a[0]).localeCompare(AIRLINES[b[0]]?.name ?? b[0], "zh-Hant"));
   byId("airline-filters").innerHTML = entries.length
     ? entries.map(([id, count]) => '<label class="filter-check"><input class="airline-filter" type="checkbox" value="' + escapeHTML(id) + '"'
-      + (selected.has(id) ? " checked" : "") + '><span>' + escapeHTML(AIRLINES[id].name) + '</span><small>' + count + "</small></label>").join("")
+      + (selected.has(id) ? " checked" : "") + '><span>' + escapeHTML(AIRLINES[id]?.name ?? id) + '</span><small>' + count + "</small></label>").join("")
     : '<span class="field-help">目前沒有可篩選的航班</span>';
 }
 
@@ -244,34 +303,34 @@ function carrierNamesFor(leg) {
 function renderLeg(leg, title) {
   if (!leg) return "";
   const carrierIds = [...new Set(leg.segments.map((segment) => segment.carrierId))];
-  const primaryCarrier = AIRLINES[carrierIds[0]];
+  const primaryCarrier = AIRLINES[carrierIds[0]] ?? { code: carrierIds[0], colorClass: "carrier-generic" };
   const carrierText = carrierNamesFor(leg).join(" ＋ ");
   const flightText = leg.segments.map((segment) => segment.flightNo).join(" + ");
   const from = AIRPORTS[leg.segments[0].from];
   const to = AIRPORTS[leg.segments.at(-1).to];
   const stopText = leg.stops
-    ? "轉機 " + leg.stops + " 次 · " + leg.transferAirports.map((code) => code + " " + AIRPORTS[code].name).join("、")
+    ? "轉機 " + leg.stops + " 次 · " + leg.transferAirports.map((code) => code + " " + (AIRPORTS[code]?.name ?? "")).join("、")
     : "直飛";
   const stopClass = leg.stops ? "" : " direct";
   return '<section class="flight-leg" aria-label="' + title + '">'
     + '<div class="leg-heading"><span class="carrier-avatar ' + primaryCarrier.colorClass + '">' + escapeHTML(primaryCarrier.code) + '</span>'
     + '<div class="leg-carriers">' + escapeHTML(carrierText) + '<small>' + escapeHTML(flightText) + " · " + title + "</small></div></div>"
     + '<div class="leg-route"><div class="time-block"><div class="time-value">' + escapeHTML(leg.departureTimeLocal) + '</div>'
-    + '<div class="airport-value">' + escapeHTML(leg.segments[0].from) + " " + escapeHTML(from.name) + "<br>" + escapeHTML(formatDate(leg.departureDate, { weekday: true })) + "</div></div>"
+    + '<div class="airport-value">' + escapeHTML(leg.segments[0].from) + " " + escapeHTML(from?.name ?? "") + "<br>" + escapeHTML(formatDate(leg.departureDate, { weekday: true })) + "</div></div>"
     + '<div class="route-track"><div class="route-duration">' + escapeHTML(formatDuration(leg.durationMinutes)) + '</div><div class="route-line"></div>'
     + '<span class="route-plane" aria-hidden="true">✈</span><div class="route-stops' + stopClass + '">' + escapeHTML(stopText) + "</div></div>"
     + '<div class="time-block"><div class="time-value">' + escapeHTML(leg.arrivalTimeLocal) + '</div>'
-    + '<div class="airport-value">' + escapeHTML(leg.segments.at(-1).to) + " " + escapeHTML(to.name) + "<br>" + escapeHTML(formatDate(leg.arrivalDate, { weekday: true }))
+    + '<div class="airport-value">' + escapeHTML(leg.segments.at(-1).to) + " " + escapeHTML(to?.name ?? "") + "<br>" + escapeHTML(formatDate(leg.arrivalDate, { weekday: true }))
     + (leg.arrivalDate !== leg.departureDate ? " <b>+1 日</b>" : "") + "</div></div></div></section>";
 }
 
 function renderSegment(segment) {
-  const carrier = AIRLINES[segment.carrierId];
+  const carrier = AIRLINES[segment.carrierId] ?? { name: segment.carrierId };
   const from = AIRPORTS[segment.from];
   const to = AIRPORTS[segment.to];
   return '<div class="segment-line"><span class="segment-time">' + escapeHTML(segment.departureTimeLocal) + '</span>'
     + '<span class="segment-info"><strong>' + escapeHTML(carrier.name) + " " + escapeHTML(segment.flightNo) + "</strong>　"
-    + escapeHTML(segment.from) + " " + escapeHTML(from.name) + " → " + escapeHTML(segment.to) + " " + escapeHTML(to.name)
+    + escapeHTML(segment.from) + " " + escapeHTML(from?.name ?? "") + " → " + escapeHTML(segment.to) + " " + escapeHTML(to?.name ?? "")
     + '<small>' + escapeHTML(formatDate(segment.departureDate, { weekday: true })) + " · " + escapeHTML(formatDuration(segment.durationMinutes)) + " · 當地時間</small></span></div>";
 }
 
@@ -285,29 +344,58 @@ function renderCard(plan) {
   const fareOriginal = formatMoney(plan.originalTotal, plan.currency);
   const fareTWD = plan.totalTWD == null ? "暫無台幣換算" : formatMoney(plan.totalTWD, "TWD");
   const returnText = plan.inbound ? "來回" : "單程";
-  const mixedTransfer = plan.carriers.length > 1 ? "跨航空公司示範行程" : "範例行程";
+  const carrierNames = plan.carrierNames ?? plan.carriers.map((id) => AIRLINES[id]?.name ?? id);
+  const mixedTransfer = plan.demoData
+    ? (plan.carriers.length > 1 ? "跨航空公司示範行程" : "範例行程")
+    : (plan.carriers.length > 1 ? "多家航空公司" : "航空公司官網資料");
   const dateSummary = plan.inbound ? formatDate(plan.outboundDate) + " – " + formatDate(plan.returnDate) : formatDate(plan.outboundDate);
   const details = renderLegDetails(plan.outbound, "去程") + renderLegDetails(plan.inbound, "回程");
   return '<article class="flight-card" data-plan-id="' + escapeHTML(plan.id) + '">'
     + '<div class="flight-main' + (plan.inbound ? "" : " one-way") + '">' + renderLeg(plan.outbound, "去程") + renderLeg(plan.inbound, "回程")
-    + '<div class="fare-box"><span class="sample-pill">範例資料</span><div class="fare-title">' + returnText + "總價 · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
+    + '<div class="fare-box"><span class="sample-pill">' + (plan.demoData ? "範例資料" : "官網查詢") + '</span><div class="fare-title">' + returnText + "總價 · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
     + '<div class="fare-twd">' + escapeHTML(fareTWD) + '</div><div class="fare-original">原幣 ' + escapeHTML(fareOriginal) + "</div>"
     + '<div class="fare-meta">' + escapeHTML(mixedTransfer) + (plan.exchangeRateAsOf ? " · 匯率 " + escapeHTML(plan.exchangeRateAsOf) : " · 匯率未設定") + "</div>"
     + (plan.taxIncluded ? '<span class="tax-chip">含稅</span>' : "") + "</div></div>"
     + '<div class="card-footer"><span>經濟艙</span><span>' + (plan.stops ? "去程轉機 " + plan.stops + " 次" : "去程直飛")
-    + '</span><span>' + escapeHTML(plan.carrierNames.join(" ＋ ")) + '</span><span class="card-date">' + escapeHTML(dateSummary) + '</span>'
+    + '</span><span>' + escapeHTML(carrierNames.join(" ＋ ")) + '</span><span class="card-date">' + escapeHTML(dateSummary) + '</span>'
     + '<button type="button" class="details-toggle" aria-expanded="false">航班詳情　⌄</button></div>'
     + '<div class="flight-details"><div class="details-grid">' + details + '</div>'
-    + '<div class="details-foot">資料來源：本機模擬資料 · 更新 ' + escapeHTML(formatDate(plan.updatedAt.slice(0, 10))) + " · 所有時間為機場當地時間</div></div></article>";
+    + '<div class="details-foot">資料來源：' + (plan.demoData ? "本機模擬資料" : "航空公司官網") + " · 更新 " + escapeHTML(formatDate((plan.updatedAt ?? new Date().toISOString()).slice(0, 10))) + " · 所有時間為機場當地時間</div></div></article>";
 }
 
 function applyFilters() {
-  const filtered = filterMockFlights(state.allResults, readFilters());
+  const filters = readFilters();
+  const validation = validateFlightFilters(filters, state.tripType);
+  const errorBox = byId("filter-errors");
+  document.querySelectorAll(".filter-content input[aria-invalid='true']").forEach((input) => input.removeAttribute("aria-invalid"));
+  if (!validation.valid) {
+    errorBox.hidden = false;
+    errorBox.innerHTML = "<ul>" + validation.errors.map((message) => "<li>" + escapeHTML(message) + "</li>").join("") + "</ul>";
+    const fields = [
+      [["out-depart-from", "out-depart-to"], "去程起飛"],
+      [["out-arrive-from", "out-arrive-to"], "去程抵達"],
+      [["return-depart-from", "return-depart-to"], "回程起飛"],
+      [["return-arrive-from", "return-arrive-to"], "回程抵達"],
+      [["out-duration-min", "out-duration-max"], "去程飛行時間"],
+      [["return-duration-min", "return-duration-max"], "回程飛行時間"],
+      [["max-price"], "最高台幣總價"],
+    ];
+    for (const message of validation.errors) {
+      for (const [ids, label] of fields) {
+        if (message.includes(label)) ids.forEach((id) => byId(id).setAttribute("aria-invalid", "true"));
+      }
+    }
+    byId("result-status").textContent = "請修正篩選條件";
+    return [];
+  }
+  errorBox.hidden = true;
+  errorBox.innerHTML = "";
+  const filtered = filterMockFlights(state.allResults, filters);
   byId("results-list").innerHTML = filtered.map(renderCard).join("");
   byId("result-count").textContent = filtered.length + " 筆結果";
   byId("empty-state").hidden = filtered.length > 0 || !state.currentRequest;
   byId("result-status").textContent = state.currentRequest
-    ? "顯示 " + filtered.length + " 筆，共 " + state.allResults.length + " 筆示範行程"
+    ? "顯示 " + filtered.length + " 筆，共 " + state.allResults.length + (state.dataSource === "official" ? " 筆官網行程" : " 筆示範行程")
     : "尚未搜尋";
   return filtered;
 }
@@ -335,27 +423,32 @@ async function runSearch() {
   byId("empty-state").hidden = true;
   byId("search-error").hidden = true;
   byId("results-list").innerHTML = "";
-  byId("result-status").textContent = "正在比對範例行程…";
-  await new Promise((resolve) => setTimeout(resolve, 180));
+  const useOfficialData = hasOfficialSearchBackend();
+  byId("result-status").textContent = useOfficialData ? "正在向航空公司官網查詢…" : "正在比對範例行程…";
+  if (!useOfficialData) await new Promise((resolve) => setTimeout(resolve, 180));
   try {
-    const result = searchMockFlights(request);
+    const result = useOfficialData ? await searchOfficialFlights(request) : searchMockFlights(request);
     if (!result.ok) {
       showFormErrors(result.errors);
       byId("loading-state").hidden = true;
       return false;
     }
     state.allResults = result.results;
+    state.dataSource = useOfficialData ? "official" : "mock";
     renderSearchSummary(request);
     renderAirlineFilters();
     applyFilters();
     const now = new Date();
-    byId("search-updated").textContent = "模擬查詢 " + formatUpdatedTime(now);
+    byId("search-updated").textContent = useOfficialData
+      ? "官網查詢 " + (result.queryCount ?? 0) + " 組 · " + formatUpdatedTime(result.fetchedAt ?? now)
+      : "模擬查詢 " + formatUpdatedTime(now);
     byId("loading-state").hidden = true;
     byId("search-error").hidden = true;
     return true;
-  } catch {
+  } catch (error) {
     byId("loading-state").hidden = true;
     byId("search-error").hidden = false;
+    byId("search-error").querySelector("p").textContent = error.message || "搜尋暫時無法完成，請稍後重試。";
     byId("result-status").textContent = "搜尋未完成";
     return false;
   }
@@ -440,6 +533,10 @@ function wireEvents() {
     event.preventDefault();
     runSearch();
   });
+  ["outbound-start", "outbound-end", "return-start", "return-end"].forEach((id) => {
+    byId(id).addEventListener("input", updateDateConstraints);
+    byId(id).addEventListener("change", updateDateConstraints);
+  });
   byId("origin-input").addEventListener("change", (event) => addLocation("origin", event.target.value));
   byId("destination-input").addEventListener("change", (event) => addLocation("destination", event.target.value));
   ["origin-input", "destination-input"].forEach((id) => byId(id).addEventListener("keydown", (event) => {
@@ -522,13 +619,20 @@ function wireEvents() {
   byId("retry-search-error").addEventListener("click", runSearch);
 }
 
-function initialize() {
+async function initialize() {
+  await loadAirportCatalog();
   fillLocationOptions();
   renderAirportChips();
   setDefaultDates();
+  updateDateConstraints();
   renderChildAgeInputs();
   byId("data-updated").textContent = "範例資料更新 " + formatDate(DATA_UPDATED_AT.slice(0, 10));
   renderAccount();
+  const sourceNote = document.querySelector("#demo-notice-copy");
+  if (sourceNote && hasOfficialSearchBackend()) {
+    sourceNote.innerHTML = "<strong>官網查詢</strong> 每次搜尋都會向已設定的航空公司官網重新查價，結果只暫存在此分頁。";
+    byId("site-data-note").textContent = "依搜尋結果標示資料來源；票價為查詢時官網回傳。";
+  }
   wireEvents();
   runSearch();
 }

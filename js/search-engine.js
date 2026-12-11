@@ -3,14 +3,29 @@ import { AIRPORTS, AIRLINES, EXCHANGE_RATES, TRIP_PLAN_TEMPLATES } from "./data.
 const MAX_RANGE_DAYS = 3;
 const MAX_TRAVELERS = 9;
 const MINUTE = 60_000;
+const DAY = 86_400_000;
+
+function dateToUtcTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return NaN;
+  const [year, month, day] = value.split("-").map(Number);
+  const timestamp = Date.UTC(year, month - 1, day);
+  const parsed = new Date(timestamp);
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return NaN;
+  return timestamp;
+}
+
+function todayIsoDate() {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+}
 
 export function expandDateRange(start, end) {
   if (!start || !end) return [];
-  const startTime = Date.parse(start + "T00:00:00Z");
-  const endTime = Date.parse(end + "T00:00:00Z");
+  const startTime = dateToUtcTime(start);
+  const endTime = dateToUtcTime(end);
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime < startTime) return [];
   const dates = [];
-  for (let time = startTime; time <= endTime; time += 86_400_000) {
+  for (let time = startTime; time <= endTime; time += DAY) {
     dates.push(new Date(time).toISOString().slice(0, 10));
     if (dates.length > MAX_RANGE_DAYS) return dates;
   }
@@ -19,11 +34,12 @@ export function expandDateRange(start, end) {
 
 function rangeIssue(start, end, label) {
   if (!start || !end) return label + "日期未填完整。";
-  const startTime = Date.parse(start + "T00:00:00Z");
-  const endTime = Date.parse(end + "T00:00:00Z");
+  const startTime = dateToUtcTime(start);
+  const endTime = dateToUtcTime(end);
   if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return label + "日期格式無效。";
   if (endTime < startTime) return label + "結束日期不可早於開始日期。";
-  if ((endTime - startTime) / 86_400_000 >= MAX_RANGE_DAYS) return label + "日期區間最多 3 個日曆日。";
+  if (start < todayIsoDate()) return label + "日期不可早於今天。";
+  if ((endTime - startTime) / DAY >= MAX_RANGE_DAYS) return label + "日期區間最多 3 個日曆日（含起訖日）。";
   const dates = expandDateRange(start, end);
   if (!dates.length) return label + "日期區間無效。";
   return "";
@@ -31,6 +47,7 @@ function rangeIssue(start, end, label) {
 
 export function validateSearchRequest(request) {
   const errors = [];
+  if (request.tripType !== "oneWay" && request.tripType !== "roundTrip") errors.push("請選擇單程或來回行程。");
   const origins = request.originAirportCodes ?? [];
   const destinations = request.destinationAirportCodes ?? [];
   if (!origins.length) errors.push("請至少保留一個出發機場。");
@@ -45,6 +62,9 @@ export function validateSearchRequest(request) {
   if (request.tripType === "roundTrip") {
     const returnIssue = rangeIssue(request.returnStart, request.returnEnd, "回程");
     if (returnIssue) errors.push(returnIssue);
+    if (request.outboundStart && request.returnStart && request.returnStart <= request.outboundStart) {
+      errors.push("回程開始日期須晚於去程開始日期。" );
+    }
     if (!returnIssue && !outboundIssue) {
       const outDates = expandDateRange(request.outboundStart, request.outboundEnd);
       const returnDates = expandDateRange(request.returnStart, request.returnEnd);
@@ -223,6 +243,49 @@ function inDurationWindow(minutes, minHours, maxHours) {
   if (minHours !== "" && Number.isFinite(Number(minHours)) && minutes < Number(minHours) * 60) return false;
   if (maxHours !== "" && Number.isFinite(Number(maxHours)) && minutes > Number(maxHours) * 60) return false;
   return true;
+}
+
+export function validateFlightFilters(filters = {}, tripType = "roundTrip") {
+  const errors = [];
+  const timeRanges = [
+    ["outDepartFrom", "outDepartTo", "去程起飛"],
+    ["outArriveFrom", "outArriveTo", "去程抵達"],
+  ];
+  if (tripType === "roundTrip") {
+    timeRanges.push(
+      ["returnDepartFrom", "returnDepartTo", "回程起飛"],
+      ["returnArriveFrom", "returnArriveTo", "回程抵達"],
+    );
+  }
+  for (const [fromKey, toKey, label] of timeRanges) {
+    const from = filters[fromKey] ?? "";
+    const to = filters[toKey] ?? "";
+    if (from && to && from > to) errors.push(label + "最早時間不可晚於最晚時間。");
+  }
+
+  const durationRanges = [["outDurationMin", "outDurationMax", "去程飛行時間"]];
+  if (tripType === "roundTrip") durationRanges.push(["returnDurationMin", "returnDurationMax", "回程飛行時間"]);
+  for (const [minKey, maxKey, label] of durationRanges) {
+    const min = filters[minKey] ?? "";
+    const max = filters[maxKey] ?? "";
+    for (const [value, side] of [[min, "最短"], [max, "最長"]]) {
+      if (value === "") continue;
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < 0 || number > 48 || !Number.isInteger(number * 2)) {
+        errors.push(label + side + "時間須介於 0 至 48 小時，並以半小時為單位。");
+        break;
+      }
+    }
+    if (min !== "" && max !== "" && Number(min) > Number(max)) errors.push(label + "最短時間不可大於最長時間。");
+  }
+
+  if (filters.maxPriceTWD !== "" && filters.maxPriceTWD != null) {
+    const price = Number(filters.maxPriceTWD);
+    if (!Number.isFinite(price) || price < 0 || !Number.isInteger(price / 100)) {
+      errors.push("最高台幣總價須為 0 或以上，並以 NT$100 為單位。");
+    }
+  }
+  return { valid: errors.length === 0, errors };
 }
 
 export function filterMockFlights(plans, filters = {}) {
