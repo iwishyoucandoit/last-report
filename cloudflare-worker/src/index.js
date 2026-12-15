@@ -86,7 +86,7 @@ async function searchLeg(from,to,date,req) {
   const found=await fetchFlights({flights:[{date,fromAirport:from,toAirport:to}],trip:"one-way",seat:"economy",
     passengers:{adults:Number(req.adults),children:Number(req.children||0),infantsOnLap:Number(req.infants||0)},
     language:"zh-TW",currency:"TWD",region:"TW",maxStops:req.includeConnections?1:0},
-    {transport:"auto",timeoutMs:25000,retry:{attempts:1,baseDelayMs:2500,maxDelayMs:5000}});
+    {transport:"rpc",timeoutMs:20000,retry:{attempts:0}});
   const flights=(found.flights||[]).map(f=>mapFlight(f,from,to,date)).filter(Boolean)
     .sort((a,b)=>a.price-b.price).slice(0,12);
   if(cache) await cache.put(cacheKey,new Response(JSON.stringify(flights),{
@@ -103,17 +103,34 @@ export default {
     try {
       const req=await request.json();
       if (!Array.isArray(req.originAirportCodes)||!Array.isArray(req.destinationAirportCodes)) return json({ok:false,error:"出發與目的機場格式無效"},400,origin);
-      const combos=[];
       const dates=(a,b)=>{const x=[];for(let t=Date.parse(a+"T00:00:00Z");t<=Date.parse(b+"T00:00:00Z");t+=86400000)x.push(new Date(t).toISOString().slice(0,10));return x;};
-      for(const outboundDate of dates(req.outboundStart,req.outboundEnd)) {
-        const returns=req.tripType==="roundTrip"?dates(req.returnStart,req.returnEnd):[null];
+      const allOutboundDates=dates(req.outboundStart,req.outboundEnd);
+      const allReturnDates=req.tripType==="roundTrip"?dates(req.returnStart,req.returnEnd):[];
+      const outboundDates=allOutboundDates.slice(0,3);
+      const returnDates=allReturnDates.slice(0,3);
+      const allAirportPairs=req.originAirportCodes.flatMap(from=>req.destinationAirportCodes.map(to=>({from,to})));
+      const airportPairs=allAirportPairs.slice(0,3);
+      const warnings=[];
+      if(allOutboundDates.length>outboundDates.length || allReturnDates.length>returnDates.length)
+        warnings.push("為避免單次查詢超量，每段日期最多查前三天。");
+      if(allAirportPairs.length>airportPairs.length)
+        warnings.push("為避免單次查詢超量，本次最多查前三組出發與目的機場。");
+      const combos=[];
+      for(const outboundDate of outboundDates) {
+        const returns=req.tripType==="roundTrip"?returnDates:[null];
         for(const returnDate of returns) if(!returnDate||returnDate>outboundDate) combos.push({outboundDate,returnDate});
       }
       const results=[];
-      for(const c of combos) for(const from of req.originAirportCodes) for(const to of req.destinationAirportCodes) {
-        const outbound=await searchLeg(from,to,c.outboundDate,req);
+      const queriedLegs=new Map();
+      const getLeg=(from,to,date)=>{
+        const key=[from,to,date,req.adults,req.children||0,req.infants||0,Boolean(req.includeConnections)].join("|");
+        if(!queriedLegs.has(key)) queriedLegs.set(key,searchLeg(from,to,date,req));
+        return queriedLegs.get(key);
+      };
+      for(const {from,to} of airportPairs) for(const c of combos) {
+        const outbound=await getLeg(from,to,c.outboundDate);
         if(c.returnDate) {
-          const inbound=await searchLeg(to,from,c.returnDate,req);
+          const inbound=await getLeg(to,from,c.returnDate);
           const combinations=[];
           for(const out of outbound) for(const back of inbound) combinations.push(makeResult(out,back,req,0));
           combinations.sort((a,b)=>a.totalTWD-b.totalTWD);
@@ -122,8 +139,7 @@ export default {
           results.push(...outbound.map((out,index)=>makeResult(out,null,req,results.length+index)));
         }
       }
-      return json({ok:true,results,warnings:[],fetchedAt:new Date().toISOString(),
-        queryCount:combos.length*req.originAirportCodes.length*req.destinationAirportCodes.length*(req.tripType==="roundTrip"?2:1)},200,origin);
+      return json({ok:true,results,warnings,fetchedAt:new Date().toISOString(),queryCount:queriedLegs.size},200,origin);
     } catch(e) {
       const message=e.status===429||/429|too many requests|rate limit/i.test(e.message||"")
         ?"Google Flights 暫時限制查詢頻率，請等幾分鐘後再試；此結果沒有使用模擬資料。"

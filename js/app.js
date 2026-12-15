@@ -440,7 +440,10 @@ async function runSearch() {
     renderAirlineFilters();
     applyFilters();
     const now = new Date();
-    byId("search-updated").textContent = "外部即時來源 " + (result.results.length ?? 0) + " 筆 · " + formatUpdatedTime(result.fetchedAt ?? now);
+    const searchWarnings = Array.isArray(result.warnings) && result.warnings.length
+      ? " · " + result.warnings.join(" ")
+      : "";
+    byId("search-updated").textContent = "外部即時來源 " + (result.results.length ?? 0) + " 筆 · " + formatUpdatedTime(result.fetchedAt ?? now) + searchWarnings;
     byId("loading-state").hidden = true;
     byId("search-error").hidden = true;
     return true;
