@@ -13,12 +13,19 @@ import {
   validateFlightFilters,
   validateSearchRequest,
 } from "./search-engine.js";
-import { LocalSearchRepository, MockAuthService } from "./mock-services.js";
 import { hasOfficialSearchBackend, searchOfficialFlights } from "./flight-service.js";
+import {
+  deleteCloudSearch,
+  friendlyFirebaseError,
+  initializeFirebase,
+  listCloudSearches,
+  saveCloudSearch,
+  signInWithGoogle,
+  signOutUser,
+} from "./firebase-service.js";
 
 const byId = (id) => document.getElementById(id);
-const auth = new MockAuthService();
-const savedRepository = new LocalSearchRepository();
+const auth = { currentUser: null };
 const state = {
   tripType: "roundTrip",
   originAirportCodes: ["TPE"],
@@ -536,24 +543,28 @@ async function saveCurrentSearch(request = state.currentRequest ?? collectReques
     byId("auth-dialog").showModal();
     return;
   }
-  await savedRepository.saveSearch(auth.currentUser.uid, {
-    label: makeSearchLabel(request),
-    searchCriteria: serializableCriteria(request),
-    filters: readFilters(),
-  });
-  toast("搜尋條件已保存。");
+  try {
+    await saveCloudSearch(auth.currentUser.uid, {
+      label: makeSearchLabel(request),
+      searchCriteria: serializableCriteria(request),
+      filters: readFilters(),
+    });
+    toast("搜尋條件已保存到雲端。");
+  } catch (error) {
+    toast(friendlyFirebaseError(error));
+  }
 }
 
 function renderAccount() {
   const user = auth.currentUser;
   byId("login-button").textContent = user ? "登出" : "Google 登入";
-  byId("login-button").setAttribute("aria-label", user ? "登出模擬帳號" : "模擬 Google 登入");
+  byId("login-button").setAttribute("aria-label", user ? "登出 " + (user.displayName || user.email || "Google 帳號") : "使用 Google 帳號登入");
   byId("saved-searches-button").hidden = !user;
 }
 
-function displaySavedSearches() {
-  const items = auth.currentUser ? savedRepository.listSavedSearches(auth.currentUser.uid) : [];
-  Promise.resolve(items).then((saved) => {
+async function displaySavedSearches() {
+  try {
+    const saved = auth.currentUser ? await listCloudSearches(auth.currentUser.uid) : [];
     byId("saved-empty").hidden = saved.length > 0;
     byId("saved-list").innerHTML = saved.map((item) => {
       const criteria = item.searchCriteria;
@@ -563,7 +574,9 @@ function displaySavedSearches() {
       return '<article class="saved-item"><div><h3>' + escapeHTML(item.label) + '</h3><p>' + escapeHTML(dateText) + " · 建立於 " + escapeHTML(formatDate(item.createdAt.slice(0, 10))) + '</p></div>'
         + '<button class="saved-delete" type="button" data-delete-saved="' + escapeHTML(item.id) + '">刪除</button></article>';
     }).join("");
-  });
+  } catch (error) {
+    toast(friendlyFirebaseError(error));
+  }
 }
 
 function resetFilterFields() {
@@ -620,22 +633,37 @@ function wireEvents() {
   byId("save-search-button").addEventListener("click", () => saveCurrentSearch());
   byId("login-button").addEventListener("click", async () => {
     if (auth.currentUser) {
-      await auth.signOut();
-      renderAccount();
-      toast("已登出。");
+      try {
+        await signOutUser();
+        auth.currentUser = null;
+        renderAccount();
+        toast("已登出。");
+      } catch (error) {
+        toast(friendlyFirebaseError(error));
+      }
     } else {
       byId("auth-dialog").showModal();
     }
   });
-  byId("mock-google-login").addEventListener("click", async () => {
-    await auth.signInWithDemoAccount();
-    renderAccount();
-    byId("auth-dialog").close();
-    toast("已使用示範帳號登入。");
-    if (state.pendingSave) {
-      const pending = state.pendingSave;
-      state.pendingSave = null;
-      await saveCurrentSearch(pending);
+  byId("google-login-button").addEventListener("click", async () => {
+    const button = byId("google-login-button");
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      auth.currentUser = await signInWithGoogle();
+      renderAccount();
+      byId("auth-dialog").close();
+      toast("Google 帳號登入成功。");
+      if (state.pendingSave) {
+        const pending = state.pendingSave;
+        state.pendingSave = null;
+        await saveCurrentSearch(pending);
+      }
+    } catch (error) {
+      toast(friendlyFirebaseError(error));
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
     }
   });
   byId("saved-searches-button").addEventListener("click", () => {
@@ -646,9 +674,13 @@ function wireEvents() {
   byId("saved-list").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-delete-saved]");
     if (!button || !auth.currentUser) return;
-    await savedRepository.deleteSavedSearch(auth.currentUser.uid, button.dataset.deleteSaved);
-    displaySavedSearches();
-    toast("已刪除保存條件。");
+    try {
+      await deleteCloudSearch(auth.currentUser.uid, button.dataset.deleteSaved);
+      await displaySavedSearches();
+      toast("已刪除雲端搜尋條件。");
+    } catch (error) {
+      toast(friendlyFirebaseError(error));
+    }
   });
   byId("results-list").addEventListener("click", (event) => {
     const button = event.target.closest(".details-toggle");
@@ -679,6 +711,14 @@ async function initialize() {
   renderChildAgeInputs();
   renderSortPriorities();
   renderAccount();
+  try {
+    await initializeFirebase((user) => {
+      auth.currentUser = user;
+      renderAccount();
+    });
+  } catch (error) {
+    console.error("Firebase could not be initialized.", error);
+  }
   const sourceNote = document.querySelector("#demo-notice-copy");
   if (sourceNote && hasOfficialSearchBackend()) {
     sourceNote.innerHTML = "<strong>外部即時票價</strong> 可搜尋不同國家與地區的航線；價格與供位以查詢來源為準。";

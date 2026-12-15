@@ -1,6 +1,23 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/savedSearches/{searchId} {
+      allow read, delete: if signedInAs(userId);
+      allow create: if signedInAs(userId)
+        && request.resource.data.keys().hasOnly(["label", "searchCriteria", "filters", "createdAt"])
+        && request.resource.data.keys().hasAll(["label", "searchCriteria", "filters", "createdAt"])
+        && request.resource.data.label is string
+        && request.resource.data.label.size() <= 160
+        && request.resource.data.searchCriteria is map
+        && request.resource.data.filters is map
+        && request.resource.data.createdAt is string;
+      allow update: if false;
+    }
+
     match /flightSearchRuns/{document} {
       allow read, write: if false;
     }
