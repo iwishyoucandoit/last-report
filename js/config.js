@@ -1,3 +1,2 @@
-// Set this after deploying Firebase Functions, e.g.
-// https://asia-east1-YOUR_FIREBASE_PROJECT.cloudfunctions.net/searchFlights
-export const FLIGHT_SEARCH_API_URL = "";
+// Free Cloudflare Worker endpoint. Replace with your deployed Worker URL.
+export const FLIGHT_SEARCH_API_URL = "https://falling-tooth-7c68.white-soup-marijuana.workers.dev";

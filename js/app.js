@@ -352,7 +352,7 @@ function renderCard(plan) {
   const details = renderLegDetails(plan.outbound, "去程") + renderLegDetails(plan.inbound, "回程");
   return '<article class="flight-card" data-plan-id="' + escapeHTML(plan.id) + '">'
     + '<div class="flight-main' + (plan.inbound ? "" : " one-way") + '">' + renderLeg(plan.outbound, "去程") + renderLeg(plan.inbound, "回程")
-    + '<div class="fare-box"><span class="sample-pill">' + (plan.demoData ? "範例資料" : "官網查詢") + '</span><div class="fare-title">' + returnText + "總價 · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
+    + '<div class="fare-box"><span class="sample-pill">' + (plan.demoData ? "範例資料" : escapeHTML(plan.sourceName || "外部即時票價")) + '</span><div class="fare-title">' + returnText + "總價 · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
     + '<div class="fare-twd">' + escapeHTML(fareTWD) + '</div><div class="fare-original">原幣 ' + escapeHTML(fareOriginal) + "</div>"
     + '<div class="fare-meta">' + escapeHTML(mixedTransfer) + (plan.exchangeRateAsOf ? " · 匯率 " + escapeHTML(plan.exchangeRateAsOf) : " · 匯率未設定") + "</div>"
     + (plan.taxIncluded ? '<span class="tax-chip">含稅</span>' : "") + "</div></div>"
@@ -360,7 +360,7 @@ function renderCard(plan) {
     + '</span><span>' + escapeHTML(carrierNames.join(" ＋ ")) + '</span><span class="card-date">' + escapeHTML(dateSummary) + '</span>'
     + '<button type="button" class="details-toggle" aria-expanded="false">航班詳情　⌄</button></div>'
     + '<div class="flight-details"><div class="details-grid">' + details + '</div>'
-    + '<div class="details-foot">資料來源：' + (plan.demoData ? "本機模擬資料" : "航空公司官網") + " · 更新 " + escapeHTML(formatDate((plan.updatedAt ?? new Date().toISOString()).slice(0, 10))) + " · 所有時間為機場當地時間</div></div></article>";
+    + '<div class="details-foot">資料來源：' + (plan.demoData ? "本機模擬資料" : escapeHTML(plan.sourceName || "外部即時票價")) + " · 更新 " + escapeHTML(formatDate((plan.updatedAt ?? new Date().toISOString()).slice(0, 10))) + " · 價格以來源最新報價為準 · 所有時間為機場當地時間</div></div></article>";
 }
 
 function applyFilters() {
@@ -424,7 +424,7 @@ async function runSearch() {
   byId("search-error").hidden = true;
   byId("results-list").innerHTML = "";
   const useOfficialData = hasOfficialSearchBackend();
-  byId("result-status").textContent = useOfficialData ? "正在向航空公司官網查詢…" : "正在比對範例行程…";
+  byId("result-status").textContent = useOfficialData ? "正在查詢台日即時票價…" : "正在比對範例行程…";
   if (!useOfficialData) await new Promise((resolve) => setTimeout(resolve, 180));
   try {
     const result = useOfficialData ? await searchOfficialFlights(request) : searchMockFlights(request);
@@ -440,7 +440,7 @@ async function runSearch() {
     applyFilters();
     const now = new Date();
     byId("search-updated").textContent = useOfficialData
-      ? "官網查詢 " + (result.queryCount ?? 0) + " 組 · " + formatUpdatedTime(result.fetchedAt ?? now)
+      ? "外部即時來源 " + (result.results.length ?? 0) + " 筆 · " + formatUpdatedTime(result.fetchedAt ?? now)
       : "模擬查詢 " + formatUpdatedTime(now);
     byId("loading-state").hidden = true;
     byId("search-error").hidden = true;
@@ -630,8 +630,8 @@ async function initialize() {
   renderAccount();
   const sourceNote = document.querySelector("#demo-notice-copy");
   if (sourceNote && hasOfficialSearchBackend()) {
-    sourceNote.innerHTML = "<strong>官網查詢</strong> 每次搜尋都會向已設定的航空公司官網重新查價，結果只暫存在此分頁。";
-    byId("site-data-note").textContent = "依搜尋結果標示資料來源；票價為查詢時官網回傳。";
+    sourceNote.innerHTML = "<strong>外部即時票價</strong> 台灣與日本航線由外部航班比價來源即時查詢；價格與供位以來源頁面為準。";
+    byId("site-data-note").textContent = "即時票價由外部比價來源回傳；請以查詢來源的最新價格為準。";
   }
   wireEvents();
   runSearch();

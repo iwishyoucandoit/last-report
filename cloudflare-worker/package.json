@@ -1,0 +1,8 @@
+{
+  "name": "farewise-flight-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "google-flights-scraper": "^0.2.0"
+  }
+}
