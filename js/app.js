@@ -729,7 +729,21 @@ function wireEvents() {
     const input = byId(button.dataset.stepper);
     const min = Number(input.min);
     const max = Number(input.max);
+    if (input.id === "infant-count" && Number(button.dataset.delta) > 0
+        && Number(input.value || 0) >= Number(byId("adult-count").value)) {
+      toast("嬰兒人數不可多於成人數。");
+      return;
+    }
     input.value = String(Math.max(min, Math.min(max, Number(input.value || 0) + Number(button.dataset.delta))));
+    if (input.id === "adult-count") {
+      const infantInput = byId("infant-count");
+      const infantCount = Number(infantInput.value || 0);
+      infantInput.value = String(Math.min(infantCount, Number(input.value)));
+      if (infantCount > Number(input.value)) toast("成人數減少，已將嬰兒人數調整為不多於成人數。");
+    }
+    if (input.id === "infant-count") {
+      input.value = String(Math.min(Number(input.value), Number(byId("adult-count").value)));
+    }
     if (input.id === "child-count") renderChildAgeInputs();
   }));
   byId("child-count").addEventListener("input", () => renderChildAgeInputs());

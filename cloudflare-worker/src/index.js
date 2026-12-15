@@ -1,4 +1,5 @@
 import { fetchFlights } from "google-flights-scraper";
+import { buildSearchPlan } from "./search-plan.js";
 
 const allowedOrigins = new Set([
   "https://iwishyoucandoit.github.io",
@@ -103,23 +104,7 @@ export default {
     try {
       const req=await request.json();
       if (!Array.isArray(req.originAirportCodes)||!Array.isArray(req.destinationAirportCodes)) return json({ok:false,error:"出發與目的機場格式無效"},400,origin);
-      const dates=(a,b)=>{const x=[];for(let t=Date.parse(a+"T00:00:00Z");t<=Date.parse(b+"T00:00:00Z");t+=86400000)x.push(new Date(t).toISOString().slice(0,10));return x;};
-      const allOutboundDates=dates(req.outboundStart,req.outboundEnd);
-      const allReturnDates=req.tripType==="roundTrip"?dates(req.returnStart,req.returnEnd):[];
-      const outboundDates=allOutboundDates.slice(0,3);
-      const returnDates=allReturnDates.slice(0,3);
-      const allAirportPairs=req.originAirportCodes.flatMap(from=>req.destinationAirportCodes.map(to=>({from,to})));
-      const airportPairs=allAirportPairs.slice(0,3);
-      const warnings=[];
-      if(allOutboundDates.length>outboundDates.length || allReturnDates.length>returnDates.length)
-        warnings.push("為避免單次查詢超量，每段日期最多查前三天。");
-      if(allAirportPairs.length>airportPairs.length)
-        warnings.push("為避免單次查詢超量，本次最多查前三組出發與目的機場。");
-      const combos=[];
-      for(const outboundDate of outboundDates) {
-        const returns=req.tripType==="roundTrip"?returnDates:[null];
-        for(const returnDate of returns) if(!returnDate||returnDate>outboundDate) combos.push({outboundDate,returnDate});
-      }
+      const {outboundDates,returnDates,airportPairs,combos,warnings,queryCount}=buildSearchPlan(req);
       const results=[];
       const queriedLegs=new Map();
       const getLeg=(from,to,date)=>{
@@ -139,7 +124,7 @@ export default {
           results.push(...outbound.map((out,index)=>makeResult(out,null,req,results.length+index)));
         }
       }
-      return json({ok:true,results,warnings,fetchedAt:new Date().toISOString(),queryCount:queriedLegs.size},200,origin);
+      return json({ok:true,results,warnings,fetchedAt:new Date().toISOString(),queryCount},200,origin);
     } catch(e) {
       const message=e.status===429||/429|too many requests|rate limit/i.test(e.message||"")
         ?"Google Flights 暫時限制查詢頻率，請等幾分鐘後再試；此結果沒有使用模擬資料。"
