@@ -344,15 +344,18 @@ function renderCard(plan) {
   const fareOriginal = formatMoney(plan.originalTotal, plan.currency);
   const fareTWD = plan.totalTWD == null ? "暫無台幣換算" : formatMoney(plan.totalTWD, "TWD");
   const returnText = plan.inbound ? "來回" : "單程";
+  const fareTitle = plan.inbound && plan.sourceName?.includes("分開查價合計")
+    ? "去回程單程票價合計"
+    : returnText + "總價";
   const carrierNames = plan.carrierNames ?? plan.carriers.map((id) => AIRLINES[id]?.name ?? id);
   const mixedTransfer = plan.demoData
     ? (plan.carriers.length > 1 ? "跨航空公司示範行程" : "範例行程")
-    : (plan.carriers.length > 1 ? "多家航空公司" : "航空公司官網資料");
+    : (plan.carriers.length > 1 ? "多家航空公司" : "外部即時票價");
   const dateSummary = plan.inbound ? formatDate(plan.outboundDate) + " – " + formatDate(plan.returnDate) : formatDate(plan.outboundDate);
   const details = renderLegDetails(plan.outbound, "去程") + renderLegDetails(plan.inbound, "回程");
   return '<article class="flight-card" data-plan-id="' + escapeHTML(plan.id) + '">'
     + '<div class="flight-main' + (plan.inbound ? "" : " one-way") + '">' + renderLeg(plan.outbound, "去程") + renderLeg(plan.inbound, "回程")
-    + '<div class="fare-box"><span class="sample-pill">' + (plan.demoData ? "範例資料" : escapeHTML(plan.sourceName || "外部即時票價")) + '</span><div class="fare-title">' + returnText + "總價 · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
+    + '<div class="fare-box"><span class="sample-pill">' + (plan.demoData ? "範例資料" : escapeHTML(plan.sourceName || "外部即時票價")) + '</span><div class="fare-title">' + fareTitle + " · 經濟艙 · " + plan.passengerCount + " 位旅客</div>"
     + '<div class="fare-twd">' + escapeHTML(fareTWD) + '</div><div class="fare-original">原幣 ' + escapeHTML(fareOriginal) + "</div>"
     + '<div class="fare-meta">' + escapeHTML(mixedTransfer) + (plan.exchangeRateAsOf ? " · 匯率 " + escapeHTML(plan.exchangeRateAsOf) : " · 匯率未設定") + "</div>"
     + (plan.taxIncluded ? '<span class="tax-chip">含稅</span>' : "") + "</div></div>"

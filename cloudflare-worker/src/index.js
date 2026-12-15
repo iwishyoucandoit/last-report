@@ -40,26 +40,41 @@ function makeLeg(segments) {
     departureTimeLocal:first.departureTimeLocal, arrivalDate:last.arrivalDate,
     arrivalTimeLocal:last.arrivalTimeLocal, durationMinutes:mapped.reduce((n,s)=>n+s.durationMinutes,0) };
 }
-function mapFlight(f, req, index) {
-  const outSegs = f.segments.filter(s => {
-    const d=s.departure.date; const date=`${d.year}-${String(d.month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
-    return date === req.outboundDate;
-  });
-  const inSegs = req.returnDate ? f.segments.filter(s => !outSegs.includes(s)) : [];
-  const outbound=makeLeg(outSegs), inbound=makeLeg(inSegs);
-  if (!outbound) return null;
-  const carriers=[...new Set([...outbound.carriers,...(inbound?.carriers||[])])];
-  return { id:`google-${index}-${outbound.departureDate}-${inbound?.departureDate||"oneway"}`,
-    tripType:inbound?"roundTrip":"oneWay", originAirport:outbound.segments[0].from,
-    destinationAirport:outbound.segments.at(-1).to, outbound, inbound,
-    outboundDate:outbound.departureDate, returnDate:inbound?.departureDate||"",
-    carriers, carrierNames:f.airlines?.length?f.airlines:carriers,
-    stops:outbound.stops, transferAirports:outbound.transferAirports,
-    currency:"TWD", originalTotal:Number(f.price), totalTWD:Math.round(Number(f.price)),
+function mapFlight(f, from, to, date) {
+  const segments=f.segments||[];
+  const first=segments[0], last=segments.at(-1);
+  if (!first || !last || first.fromAirport.code!==from || last.toAirport.code!==to) return null;
+  const d=first.departure.date;
+  const departureDate=`${d.year}-${String(d.month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
+  if (departureDate!==date) return null;
+  const leg=makeLeg(segments);
+  const price=Number(f.price);
+  if (!leg || !Number.isFinite(price) || price<=0) return null;
+  return {leg,price,airlines:f.airlines||[]};
+}
+function makeResult(out, inbound, req, index) {
+  const carriers=[...new Set([...out.leg.carriers,...(inbound?.leg.carriers||[])])];
+  const price=out.price+(inbound?.price||0);
+  return { id:"google-"+index+"-"+out.leg.departureDate+"-"+(inbound?.leg.departureDate||"oneway"),
+    tripType:inbound?"roundTrip":"oneWay", originAirport:out.leg.segments[0].from,
+    destinationAirport:out.leg.segments.at(-1).to, outbound:out.leg, inbound:inbound?.leg||null,
+    outboundDate:out.leg.departureDate, returnDate:inbound?.leg.departureDate||"",
+    carriers, carrierNames:[...new Set([...out.airlines,...(inbound?.airlines||[])])],
+    stops:out.leg.stops, transferAirports:out.leg.transferAirports,
+    currency:"TWD", originalTotal:price, totalTWD:Math.round(price),
     exchangeRate:1, exchangeRateAsOf:null, taxIncluded:true, demoData:false,
-    sourceName:"Google Flights 即時票價", updatedAt:new Date().toISOString(),
+    sourceName:inbound?"Google Flights 即時資料（去回程分開查價合計）":"Google Flights 即時票價",
+    updatedAt:new Date().toISOString(),
     passengerCount:Number(req.adults)+Number(req.children||0)+Number(req.infants||0),
   };
+}
+async function searchLeg(from,to,date,req) {
+  const found=await fetchFlights({flights:[{date,fromAirport:from,toAirport:to}],trip:"one-way",seat:"economy",
+    passengers:{adults:Number(req.adults),children:Number(req.children||0),infantsOnLap:Number(req.infants||0)},
+    language:"zh-TW",currency:"TWD",region:"TW",maxStops:req.includeConnections?1:0},
+    {transport:"auto",timeoutMs:25000});
+  return (found.flights||[]).map(f=>mapFlight(f,from,to,date)).filter(Boolean)
+    .sort((a,b)=>a.price-b.price).slice(0,12);
 }
 
 export default {
@@ -78,14 +93,19 @@ export default {
       }
       const results=[];
       for(const c of combos) for(const from of req.originAirportCodes) for(const to of req.destinationAirportCodes) {
-        const legs=[{date:c.outboundDate,fromAirport:from,toAirport:to}];
-        if(c.returnDate) legs.push({date:c.returnDate,fromAirport:to,toAirport:from});
-        const found=await fetchFlights({flights:legs,trip:c.returnDate?"round-trip":"one-way",seat:"economy",
-          passengers:{adults:Number(req.adults),children:Number(req.children||0),infantsOnLap:Number(req.infants||0)},
-          language:"zh-TW",currency:"TWD",region:"TW",maxStops:req.includeConnections?1:0},{transport:"auto",timeoutMs:25000});
-        for(const f of found.flights||[]) { const mapped=mapFlight(f,{...req,...c},results.length); if(mapped)results.push(mapped); }
+        const outbound=await searchLeg(from,to,c.outboundDate,req);
+        if(c.returnDate) {
+          const inbound=await searchLeg(to,from,c.returnDate,req);
+          const combinations=[];
+          for(const out of outbound) for(const back of inbound) combinations.push(makeResult(out,back,req,0));
+          combinations.sort((a,b)=>a.totalTWD-b.totalTWD);
+          results.push(...combinations.slice(0,12).map((result,index)=>({...result,id:"google-"+(results.length+index)+"-"+result.outboundDate+"-"+result.returnDate})));
+        } else {
+          results.push(...outbound.map((out,index)=>makeResult(out,null,req,results.length+index)));
+        }
       }
-      return json({ok:true,results,warnings:[],fetchedAt:new Date().toISOString(),queryCount:combos.length},200,origin);
+      return json({ok:true,results,warnings:[],fetchedAt:new Date().toISOString(),
+        queryCount:combos.length*req.originAirportCodes.length*req.destinationAirportCodes.length*(req.tripType==="roundTrip"?2:1)},200,origin);
     } catch(e) {
       const message=/captcha/i.test(e.message)?"Google Flights 暫時要求驗證，請稍後再試。":e.message||"即時航班查詢失敗";
       return json({ok:false,error:message,results:[]},502,origin);
