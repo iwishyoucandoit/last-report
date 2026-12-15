@@ -238,6 +238,9 @@ h1, h2, h3, p { margin-top: 0; }
 .saved-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px 12px; background: #f7faf8; border: 1px solid #e5eeea; border-radius: 10px; }
 .saved-item h3 { margin: 0 0 3px; color: #294c54; font-size: 11px; }
 .saved-item p { margin: 0; color: #849695; font-size: 9px; }
+.saved-actions { display: flex; align-items: center; gap: 6px; }
+.saved-apply, .saved-delete { padding: 6px 9px; background: #fff; border: 1px solid #d9e7e2; border-radius: 7px; font-size: 9px; cursor: pointer; }
+.saved-apply { color: #087e78; font-weight: 700; }
 .saved-delete { padding: 6px 8px; color: #a05241; background: #fff; border: 1px solid #ecd6d0; border-radius: 7px; font-size: 9px; }
 .saved-empty { padding: 20px 8px; color: #7f9293; text-align: center; font-size: 11px; }
 .toast { position: fixed; z-index: 20; left: 50%; bottom: 24px; max-width: calc(100% - 30px); padding: 10px 15px; color: #fff; background: #163f45; border-radius: 9px; box-shadow: 0 8px 24px #1234; opacity: 0; transform: translate(-50%, 12px); pointer-events: none; transition: opacity .2s ease, transform .2s ease; font-size: 11px; }

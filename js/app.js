@@ -35,6 +35,8 @@ const state = {
   currentRequest: null,
   dataSource: "mock",
   pendingSave: null,
+  restoreAirlineIds: [],
+  savedSearches: [],
   toastTimer: null,
 };
 
@@ -242,7 +244,7 @@ function showFormErrors(errors) {
   firstInvalid?.focus();
 }
 
-function setTripType(type) {
+function setTripType(type, refreshResults = true) {
   state.tripType = type;
   document.querySelectorAll(".trip-option").forEach((button) => {
     const active = button.dataset.trip === type;
@@ -260,7 +262,7 @@ function setTripType(type) {
     byId("return-end").required = true;
   }
   showFormErrors([]);
-  if (state.currentRequest) runSearch();
+  if (refreshResults && state.currentRequest) runSearch();
 }
 
 function readFilters() {
@@ -293,13 +295,16 @@ function clearFilters() {
 
 function renderAirlineFilters() {
   const selected = new Set([...document.querySelectorAll(".airline-filter:checked")].map((input) => input.value));
+  state.restoreAirlineIds.forEach((id) => selected.add(id));
   const counts = new Map();
   state.allResults.forEach((plan) => plan.carriers.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1)));
+  selected.forEach((id) => { if (!counts.has(id)) counts.set(id, 0); });
   const entries = [...counts.entries()].sort((a, b) => (AIRLINES[a[0]]?.name ?? a[0]).localeCompare(AIRLINES[b[0]]?.name ?? b[0], "zh-Hant"));
   byId("airline-filters").innerHTML = entries.length
     ? entries.map(([id, count]) => '<label class="filter-check"><input class="airline-filter" type="checkbox" value="' + escapeHTML(id) + '"'
       + (selected.has(id) ? " checked" : "") + '><span>' + escapeHTML(AIRLINES[id]?.name ?? id) + '</span><small>' + count + "</small></label>").join("")
     : '<span class="field-help">目前沒有可篩選的航班</span>';
+  state.restoreAirlineIds = [];
 }
 
 function carrierNamesFor(leg) {
@@ -474,6 +479,8 @@ async function runSearch() {
   byId("loading-state").hidden = false;
   byId("empty-state").hidden = true;
   byId("search-error").hidden = true;
+  byId("loading-state").hidden = true;
+  byId("search-updated").textContent = "";
   byId("results-list").innerHTML = "";
   const useOfficialData = hasOfficialSearchBackend();
   byId("result-status").textContent = useOfficialData ? "正在查詢即時票價…" : "即時查價服務尚未設定";
@@ -547,7 +554,7 @@ async function saveCurrentSearch(request = state.currentRequest ?? collectReques
     await saveCloudSearch(auth.currentUser.uid, {
       label: makeSearchLabel(request),
       searchCriteria: serializableCriteria(request),
-      filters: readFilters(),
+      filters: { ...readFilters(), sortPriorities: state.sortPriorities.slice() },
     });
     toast("搜尋條件已保存到雲端。");
   } catch (error) {
@@ -565,6 +572,7 @@ function renderAccount() {
 async function displaySavedSearches() {
   try {
     const saved = auth.currentUser ? await listCloudSearches(auth.currentUser.uid) : [];
+    state.savedSearches = saved;
     byId("saved-empty").hidden = saved.length > 0;
     byId("saved-list").innerHTML = saved.map((item) => {
       const criteria = item.searchCriteria;
@@ -572,11 +580,83 @@ async function displaySavedSearches() {
         ? formatDate(criteria.outboundStart) + "–" + formatDate(criteria.outboundEnd) + " 去程 · " + formatDate(criteria.returnStart) + "–" + formatDate(criteria.returnEnd) + " 回程"
         : formatDate(criteria.outboundStart) + "–" + formatDate(criteria.outboundEnd);
       return '<article class="saved-item"><div><h3>' + escapeHTML(item.label) + '</h3><p>' + escapeHTML(dateText) + " · 建立於 " + escapeHTML(formatDate(item.createdAt.slice(0, 10))) + '</p></div>'
-        + '<button class="saved-delete" type="button" data-delete-saved="' + escapeHTML(item.id) + '">刪除</button></article>';
+        + '<div class="saved-actions"><button class="saved-apply" type="button" data-apply-saved="' + escapeHTML(item.id) + '">套用</button>'
+        + '<button class="saved-delete" type="button" data-delete-saved="' + escapeHTML(item.id) + '">刪除</button></div></article>';
     }).join("");
   } catch (error) {
     toast(friendlyFirebaseError(error));
   }
+}
+
+function applySavedSearch(item) {
+  const criteria = item?.searchCriteria;
+  if (!criteria || !Array.isArray(criteria.originAirportCodes) || !Array.isArray(criteria.destinationAirportCodes)) {
+    toast("這筆保存搜尋的資料格式不完整。");
+    return;
+  }
+
+  setTripType(criteria.tripType === "oneWay" ? "oneWay" : "roundTrip", false);
+  state.originAirportCodes = criteria.originAirportCodes.filter((code) => AIRPORTS[code]);
+  state.destinationAirportCodes = criteria.destinationAirportCodes.filter((code) => AIRPORTS[code]);
+  if (!state.originAirportCodes.length || !state.destinationAirportCodes.length) {
+    toast("保存的機場資料已不在目前清單中，無法套用。");
+    return;
+  }
+  renderAirportChips();
+  byId("outbound-start").value = criteria.outboundStart || "";
+  byId("outbound-end").value = criteria.outboundEnd || "";
+  byId("return-start").value = criteria.returnStart || "";
+  byId("return-end").value = criteria.returnEnd || "";
+  updateDateConstraints();
+  // Restore the stored dates after constraint updates so they are not silently shifted.
+  byId("outbound-start").value = criteria.outboundStart || "";
+  byId("outbound-end").value = criteria.outboundEnd || "";
+  byId("return-start").value = criteria.returnStart || "";
+  byId("return-end").value = criteria.returnEnd || "";
+  updateDatePlaceholders();
+  byId("adult-count").value = String(criteria.adults ?? 1);
+  byId("child-count").value = String(criteria.children ?? 0);
+  byId("infant-count").value = String(criteria.infants ?? 0);
+  renderChildAgeInputs(Array.isArray(criteria.childAges) ? criteria.childAges : []);
+  byId("include-connections").checked = Boolean(criteria.includeConnections);
+
+  const filters = item.filters ?? {};
+  resetFilterFields();
+  const filterFields = {
+    "out-depart-from": "outDepartFrom",
+    "out-depart-to": "outDepartTo",
+    "out-arrive-from": "outArriveFrom",
+    "out-arrive-to": "outArriveTo",
+    "return-depart-from": "returnDepartFrom",
+    "return-depart-to": "returnDepartTo",
+    "return-arrive-from": "returnArriveFrom",
+    "return-arrive-to": "returnArriveTo",
+    "out-duration-min": "outDurationMin",
+    "out-duration-max": "outDurationMax",
+    "return-duration-min": "returnDurationMin",
+    "return-duration-max": "returnDurationMax",
+    "max-price": "maxPriceTWD",
+  };
+  Object.entries(filterFields).forEach(([id, key]) => {
+    if (filters[key] !== undefined && filters[key] !== null) byId(id).value = String(filters[key]);
+  });
+  state.restoreAirlineIds = Array.isArray(filters.airlineIds) ? filters.airlineIds : [];
+  if (Array.isArray(filters.sortPriorities) && filters.sortPriorities.length === state.sortPriorities.length) {
+    state.sortPriorities = filters.sortPriorities.slice();
+    renderSortPriorities();
+  }
+  state.currentRequest = null;
+  state.allResults = [];
+  renderAirlineFilters();
+  byId("results-list").innerHTML = "";
+  byId("result-count").textContent = "尚未查詢";
+  byId("result-status").textContent = "已載入保存條件，尚未重新查詢";
+  byId("search-summary").textContent = "搜尋條件已套用；按上方「搜尋航班」後才會查詢。";
+  byId("empty-state").hidden = true;
+  byId("search-error").hidden = true;
+  byId("saved-dialog").close();
+  byId("search-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  toast("已套用保存條件；尚未重新查詢航班。");
 }
 
 function resetFilterFields() {
@@ -672,6 +752,13 @@ function wireEvents() {
   });
   document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => byId(button.dataset.closeDialog).close()));
   byId("saved-list").addEventListener("click", async (event) => {
+    const applyButton = event.target.closest("[data-apply-saved]");
+    if (applyButton) {
+      const selected = state.savedSearches.find((item) => item.id === applyButton.dataset.applySaved);
+      if (selected) applySavedSearch(selected);
+      else toast("找不到這筆保存搜尋，請重新整理清單。");
+      return;
+    }
     const button = event.target.closest("[data-delete-saved]");
     if (!button || !auth.currentUser) return;
     try {
