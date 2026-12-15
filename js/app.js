@@ -23,6 +23,7 @@ const state = {
   tripType: "roundTrip",
   originAirportCodes: ["TPE"],
   destinationAirportCodes: ["NRT", "HND"],
+  sortPriorities: ["price", "outboundDate", "returnDate"],
   allResults: [],
   currentRequest: null,
   dataSource: "mock",
@@ -364,6 +365,49 @@ function renderCard(plan) {
     + '<div class="details-foot">資料來源：' + (plan.demoData ? "本機模擬資料" : escapeHTML(plan.sourceName || "外部即時票價")) + " · 更新 " + escapeHTML(formatDate((plan.updatedAt ?? new Date().toISOString()).slice(0, 10))) + " · 價格以來源最新報價為準 · 所有時間為機場當地時間</div></div></article>";
 }
 
+const SORT_PRIORITY_LABELS = {
+  price: "價格低",
+  outboundDate: "去程日期",
+  returnDate: "回程日期",
+};
+
+function sortFlights(plans) {
+  return [...plans].sort((a, b) => {
+    for (const key of state.sortPriorities) {
+      let order = 0;
+      if (key === "price") {
+        const priceA = a.totalTWD == null ? Infinity : Number(a.totalTWD);
+        const priceB = b.totalTWD == null ? Infinity : Number(b.totalTWD);
+        order = priceA - priceB;
+      } else {
+        order = String(a[key] ?? "").localeCompare(String(b[key] ?? ""));
+      }
+      if (order) return order;
+    }
+    return String(a.id).localeCompare(String(b.id));
+  });
+}
+
+function renderSortPriorities() {
+  const list = byId("sort-priority-list");
+  list.innerHTML = state.sortPriorities.map((key, index) => {
+    const label = SORT_PRIORITY_LABELS[key];
+    return '<li class="sort-priority-item"><span class="sort-priority-number">' + (index + 1) + '</span>'
+      + '<span class="sort-priority-label">' + label + '</span><span class="sort-move-buttons">'
+      + '<button type="button" class="sort-move-button" data-sort-index="' + index + '" data-sort-step="-1" aria-label="將' + label + '優先順序提前"' + (index === 0 ? " disabled" : "") + '>↑</button>'
+      + '<button type="button" class="sort-move-button" data-sort-index="' + index + '" data-sort-step="1" aria-label="將' + label + '優先順序往後"' + (index === state.sortPriorities.length - 1 ? " disabled" : "") + '>↓</button>'
+      + '</span></li>';
+  }).join("");
+}
+
+function moveSortPriority(index, step) {
+  const nextIndex = index + step;
+  if (nextIndex < 0 || nextIndex >= state.sortPriorities.length) return;
+  [state.sortPriorities[index], state.sortPriorities[nextIndex]] = [state.sortPriorities[nextIndex], state.sortPriorities[index]];
+  renderSortPriorities();
+  applyFilters();
+}
+
 function applyFilters() {
   const filters = readFilters();
   const validation = validateFlightFilters(filters, state.tripType);
@@ -391,7 +435,7 @@ function applyFilters() {
   }
   errorBox.hidden = true;
   errorBox.innerHTML = "";
-  const filtered = filterMockFlights(state.allResults, filters);
+  const filtered = sortFlights(filterMockFlights(state.allResults, filters));
   byId("results-list").innerHTML = filtered.map(renderCard).join("");
   byId("result-count").textContent = filtered.length + " 筆結果";
   byId("empty-state").hidden = filtered.length > 0 || !state.currentRequest;
@@ -615,6 +659,11 @@ function wireEvents() {
     button.textContent = open ? "收合詳情　⌃" : "航班詳情　⌄";
   });
   byId("clear-filters").addEventListener("click", clearFilters);
+  byId("sort-priority-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-sort-index][data-sort-step]");
+    if (!button || button.disabled) return;
+    moveSortPriority(Number(button.dataset.sortIndex), Number(button.dataset.sortStep));
+  });
   document.querySelector(".filter-content").addEventListener("input", applyFilters);
   document.querySelector(".filter-content").addEventListener("change", applyFilters);
   byId("retry-search").addEventListener("click", runSearch);
@@ -628,6 +677,7 @@ async function initialize() {
   setDefaultDates();
   updateDateConstraints();
   renderChildAgeInputs();
+  renderSortPriorities();
   renderAccount();
   const sourceNote = document.querySelector("#demo-notice-copy");
   if (sourceNote && hasOfficialSearchBackend()) {

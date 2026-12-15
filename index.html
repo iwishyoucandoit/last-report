@@ -229,7 +229,10 @@
         <div class="results-main">
           <div class="results-toolbar">
             <div class="result-status" id="result-status" role="status" aria-live="polite">尚未搜尋</div>
-            <div class="sort-description"><span class="sort-icon" aria-hidden="true">↕</span>依去程日期、回程日期與台幣總價排序</div>
+            <div class="sort-controls">
+              <span class="sort-controls-title">排序優先級（由上至下）</span>
+              <ol class="sort-priority-list" id="sort-priority-list" aria-label="排序優先級"></ol>
+            </div>
           </div>
           <div class="results-list" id="results-list"></div>
           <div class="empty-state" id="empty-state" hidden>

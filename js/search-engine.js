@@ -220,14 +220,14 @@ export function searchMockFlights(request, options = {}) {
 }
 
 function comparePlans(a, b) {
-  const dateOrder = a.outboundDate.localeCompare(b.outboundDate);
-  if (dateOrder) return dateOrder;
-  const returnOrder = a.returnDate.localeCompare(b.returnDate);
-  if (returnOrder) return returnOrder;
   if (a.totalTWD == null && b.totalTWD != null) return 1;
   if (b.totalTWD == null && a.totalTWD != null) return -1;
   const priceOrder = (a.totalTWD ?? Infinity) - (b.totalTWD ?? Infinity);
   if (priceOrder) return priceOrder;
+  const dateOrder = a.outboundDate.localeCompare(b.outboundDate);
+  if (dateOrder) return dateOrder;
+  const returnOrder = a.returnDate.localeCompare(b.returnDate);
+  if (returnOrder) return returnOrder;
   const timeOrder = a.outbound.departureTimeLocal.localeCompare(b.outbound.departureTimeLocal);
   return timeOrder || a.id.localeCompare(b.id);
 }
