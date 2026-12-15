@@ -55,7 +55,7 @@ export function validateSearchRequest(request) {
   const originCities = new Set(origins.map((code) => AIRPORTS[code]?.cityId).filter(Boolean));
   const destinationCities = new Set(destinations.map((code) => AIRPORTS[code]?.cityId).filter(Boolean));
   if ([...originCities].some((city) => destinationCities.has(city))) errors.push("出發城市與目的城市不可相同。");
-  if (origins.some((code) => !AIRPORTS[code]) || destinations.some((code) => !AIRPORTS[code])) errors.push("選取的機場不在首版示範範圍內。");
+  if (origins.some((code) => !AIRPORTS[code]) || destinations.some((code) => !AIRPORTS[code])) errors.push("找不到選取的機場資料，請重新選擇城市或機場。");
 
   const outboundIssue = rangeIssue(request.outboundStart, request.outboundEnd, "去程");
   if (outboundIssue) errors.push(outboundIssue);

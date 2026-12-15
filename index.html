@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#103a46">
-  <meta name="description" content="以彈性日期比較台北出發的示範航班。">
+  <meta name="description" content="搜尋不同城市與機場的航班，依彈性日期比較外部即時票價。">
   <title>航價誌｜機票比價</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./js/app.js"></script>
@@ -31,7 +31,7 @@
       <div class="hero-orbit orbit-two" aria-hidden="true"></div>
       <div class="hero-heading">
         <div>
-          <p class="eyebrow">FLIGHT SEARCH · TAIWAN</p>
+          <p class="eyebrow">FLIGHT SEARCH · WORLDWIDE</p>
           <h1 id="hero-title">找到更適合你的航班</h1>
           <p class="hero-subtitle">比較彈性日期與多個機場，讓行程選擇更簡單。</p>
         </div>
@@ -129,7 +129,7 @@
           <span class="hero-spacer"></span>
           <button class="button button-quiet hero-save" id="save-search-button" type="button">保存搜尋條件</button>
           <button class="button button-primary search-button" type="submit">
-            <span>搜尋示範航班</span><span aria-hidden="true">→</span>
+            <span>搜尋航班</span><span aria-hidden="true">→</span>
           </button>
         </div>
         <div class="form-errors" id="form-errors" role="alert" aria-live="polite" hidden></div>
@@ -138,7 +138,7 @@
 
     <div class="demo-notice" role="note">
       <span class="notice-icon" aria-hidden="true">i</span>
-      <p id="demo-notice-copy"><strong>範例資料</strong> 此頁使用本機模擬航班與票價，非即時供位或正式報價；不提供訂票或外部連結。</p>
+      <p id="demo-notice-copy"><strong>外部即時票價</strong> 可搜尋不同國家與地區的航線；票價與供位以查詢來源為準。</p>
       <span class="notice-updated" id="data-updated"></span>
     </div>
 
@@ -147,7 +147,7 @@
         <div>
           <p class="eyebrow eyebrow-light">COMPARE FLIGHTS</p>
           <h2 id="results-title">航班搜尋結果</h2>
-          <p class="results-subtitle" id="search-summary">依日期區間搜尋可用的示範行程</p>
+          <p class="results-subtitle" id="search-summary">輸入出發地、目的地及日期後開始搜尋。</p>
         </div>
         <div class="results-meta">
           <span class="result-count" id="result-count">0 筆結果</span>
@@ -251,7 +251,7 @@
     </section>
     <footer class="site-footer">
       <span>航價誌 Farewise</span>
-      <span id="site-data-note">所有航班與票價均為介面操作用範例資料</span>
+      <span id="site-data-note">航班與票價由外部搜尋來源提供，實際供位與價格以來源為準。</span>
     </footer>
   </main>
 

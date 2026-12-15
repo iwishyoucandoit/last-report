@@ -2,7 +2,6 @@ import {
   AIRLINES,
   AIRPORTS,
   CITIES,
-  DATA_UPDATED_AT,
   LOCATION_OPTIONS,
   airportLabel,
   getCityName,
@@ -11,7 +10,6 @@ import {
 import {
   filterMockFlights,
   formatDuration,
-  searchMockFlights,
   validateFlightFilters,
   validateSearchRequest,
 } from "./search-engine.js";
@@ -398,7 +396,7 @@ function applyFilters() {
   byId("result-count").textContent = filtered.length + " 筆結果";
   byId("empty-state").hidden = filtered.length > 0 || !state.currentRequest;
   byId("result-status").textContent = state.currentRequest
-    ? "顯示 " + filtered.length + " 筆，共 " + state.allResults.length + (state.dataSource === "official" ? " 筆官網行程" : " 筆示範行程")
+    ? "顯示 " + filtered.length + " 筆，共 " + state.allResults.length + " 筆搜尋結果"
     : "尚未搜尋";
   return filtered;
 }
@@ -427,10 +425,10 @@ async function runSearch() {
   byId("search-error").hidden = true;
   byId("results-list").innerHTML = "";
   const useOfficialData = hasOfficialSearchBackend();
-  byId("result-status").textContent = useOfficialData ? "正在查詢台日即時票價…" : "正在比對範例行程…";
-  if (!useOfficialData) await new Promise((resolve) => setTimeout(resolve, 180));
+  byId("result-status").textContent = useOfficialData ? "正在查詢即時票價…" : "即時查價服務尚未設定";
   try {
-    const result = useOfficialData ? await searchOfficialFlights(request) : searchMockFlights(request);
+    if (!useOfficialData) throw new Error("即時查價服務尚未設定，無法搜尋外部航班票價。");
+    const result = await searchOfficialFlights(request);
     if (!result.ok) {
       showFormErrors(result.errors);
       byId("loading-state").hidden = true;
@@ -442,9 +440,7 @@ async function runSearch() {
     renderAirlineFilters();
     applyFilters();
     const now = new Date();
-    byId("search-updated").textContent = useOfficialData
-      ? "外部即時來源 " + (result.results.length ?? 0) + " 筆 · " + formatUpdatedTime(result.fetchedAt ?? now)
-      : "模擬查詢 " + formatUpdatedTime(now);
+    byId("search-updated").textContent = "外部即時來源 " + (result.results.length ?? 0) + " 筆 · " + formatUpdatedTime(result.fetchedAt ?? now);
     byId("loading-state").hidden = true;
     byId("search-error").hidden = true;
     return true;
@@ -629,12 +625,11 @@ async function initialize() {
   setDefaultDates();
   updateDateConstraints();
   renderChildAgeInputs();
-  byId("data-updated").textContent = "範例資料更新 " + formatDate(DATA_UPDATED_AT.slice(0, 10));
   renderAccount();
   const sourceNote = document.querySelector("#demo-notice-copy");
   if (sourceNote && hasOfficialSearchBackend()) {
-    sourceNote.innerHTML = "<strong>外部即時票價</strong> 台灣與日本航線由外部航班比價來源即時查詢；價格與供位以來源頁面為準。";
-    byId("site-data-note").textContent = "即時票價由外部比價來源回傳；請以查詢來源的最新價格為準。";
+    sourceNote.innerHTML = "<strong>外部即時票價</strong> 可搜尋不同國家與地區的航線；價格與供位以查詢來源為準。";
+    byId("site-data-note").textContent = "航班與票價由外部搜尋來源提供，實際供位與價格以來源為準。";
   }
   wireEvents();
   runSearch();
