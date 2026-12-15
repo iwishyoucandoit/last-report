@@ -35,6 +35,8 @@ const state = {
   currentRequest: null,
   dataSource: "mock",
   pendingSave: null,
+  pendingAutoSaveEnable: false,
+  autoSaveSearches: localStorage.getItem("farelog-auto-save-searches") === "true",
   restoreAirlineIds: [],
   savedSearches: [],
   toastTimer: null,
@@ -476,11 +478,23 @@ async function runSearch() {
   }
   showFormErrors([]);
   state.currentRequest = request;
+  if (state.autoSaveSearches && auth.currentUser) {
+    saveCloudSearch(auth.currentUser.uid, {
+      label: "自動記錄 · " + makeSearchLabel(request),
+      searchCriteria: serializableCriteria(request),
+      filters: { ...readFilters(), sortPriorities: state.sortPriorities.slice() },
+    }).then(() => {
+      toast("查詢條件已自動記錄。");
+    }).catch((error) => {
+      console.error("Could not automatically save flight search.", error);
+      toast("查詢已送出，但自動存檔失敗：" + friendlyFirebaseError(error));
+    });
+  } else if (state.autoSaveSearches) {
+    toast("自動存檔已開啟，但請先登入 Google 才能同步到雲端。");
+  }
   byId("loading-state").hidden = false;
   byId("empty-state").hidden = true;
   byId("search-error").hidden = true;
-  byId("loading-state").hidden = true;
-  byId("search-updated").textContent = "";
   byId("results-list").innerHTML = "";
   const useOfficialData = hasOfficialSearchBackend();
   byId("result-status").textContent = useOfficialData ? "正在查詢即時票價…" : "即時查價服務尚未設定";
@@ -569,6 +583,13 @@ function renderAccount() {
   byId("saved-searches-button").hidden = !user;
 }
 
+function renderAutoSaveToggle() {
+  const button = byId("auto-save-toggle");
+  button.classList.toggle("is-active", state.autoSaveSearches);
+  button.setAttribute("aria-pressed", String(state.autoSaveSearches));
+  button.textContent = state.autoSaveSearches ? "自動存檔：開啟" : "自動存檔：關閉";
+}
+
 async function displaySavedSearches() {
   try {
     const saved = auth.currentUser ? await listCloudSearches(auth.currentUser.uid) : [];
@@ -654,6 +675,8 @@ function applySavedSearch(item) {
   byId("search-summary").textContent = "搜尋條件已套用；按上方「搜尋航班」後才會查詢。";
   byId("empty-state").hidden = true;
   byId("search-error").hidden = true;
+  byId("loading-state").hidden = true;
+  byId("search-updated").textContent = "";
   byId("saved-dialog").close();
   byId("search-form").scrollIntoView({ behavior: "smooth", block: "start" });
   toast("已套用保存條件；尚未重新查詢航班。");
@@ -711,6 +734,25 @@ function wireEvents() {
   }));
   byId("child-count").addEventListener("input", () => renderChildAgeInputs());
   byId("save-search-button").addEventListener("click", () => saveCurrentSearch());
+  byId("auto-save-toggle").addEventListener("click", () => {
+    if (state.autoSaveSearches) {
+      state.autoSaveSearches = false;
+      localStorage.setItem("farelog-auto-save-searches", "false");
+      renderAutoSaveToggle();
+      toast("已關閉自動存檔。");
+      return;
+    }
+    if (!auth.currentUser) {
+      state.pendingAutoSaveEnable = true;
+      byId("auth-dialog").showModal();
+      toast("請先登入 Google，才能自動存檔到雲端。");
+      return;
+    }
+    state.autoSaveSearches = true;
+    localStorage.setItem("farelog-auto-save-searches", "true");
+    renderAutoSaveToggle();
+    toast("已開啟自動存檔；送出搜尋後會記錄條件。");
+  });
   byId("login-button").addEventListener("click", async () => {
     if (auth.currentUser) {
       try {
@@ -734,6 +776,13 @@ function wireEvents() {
       renderAccount();
       byId("auth-dialog").close();
       toast("Google 帳號登入成功。");
+      if (state.pendingAutoSaveEnable) {
+        state.pendingAutoSaveEnable = false;
+        state.autoSaveSearches = true;
+        localStorage.setItem("farelog-auto-save-searches", "true");
+        renderAutoSaveToggle();
+        toast("已登入並開啟自動存檔。");
+      }
       if (state.pendingSave) {
         const pending = state.pendingSave;
         state.pendingSave = null;
@@ -798,6 +847,7 @@ async function initialize() {
   renderChildAgeInputs();
   renderSortPriorities();
   renderAccount();
+  renderAutoSaveToggle();
   try {
     await initializeFirebase((user) => {
       auth.currentUser = user;

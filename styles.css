@@ -107,6 +107,8 @@ h1, h2, h3, p { margin-top: 0; }
 .check-control small { margin-left: 4px; color: #9ebdb7; font-size: 9px; }
 .hero-spacer { flex: 1; }
 .hero-save { min-height: 37px; padding-inline: 11px; color: #d4e8e2; font-size: 10px; }
+.auto-save-toggle { min-height: 37px; padding-inline: 11px; color: #d4e8e2; font-size: 10px; }
+.auto-save-toggle.is-active { color: #173f43; background: #d9f18b; border-color: #d9f18b; font-weight: 700; }
 .search-button { min-height: 42px; }
 .form-errors { margin-top: 11px; padding: 9px 12px; color: #ffe4db; background: #8e403840; border: 1px solid #ffd6c544; border-radius: 8px; font-size: 11px; }
 .form-errors ul { margin: 0; padding-left: 18px; }
