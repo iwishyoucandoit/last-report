@@ -69,12 +69,30 @@ function makeResult(out, inbound, req, index) {
   };
 }
 async function searchLeg(from,to,date,req) {
+  const keyUrl=new URL("https://farewise-cache.invalid/leg");
+  keyUrl.searchParams.set("from",from);
+  keyUrl.searchParams.set("to",to);
+  keyUrl.searchParams.set("date",date);
+  keyUrl.searchParams.set("adults",String(req.adults));
+  keyUrl.searchParams.set("children",String(req.children||0));
+  keyUrl.searchParams.set("infants",String(req.infants||0));
+  keyUrl.searchParams.set("connections",String(Boolean(req.includeConnections)));
+  const cacheKey=new Request(keyUrl.toString(),{method:"GET"});
+  const cache=globalThis.caches?.default;
+  if(cache) {
+    const cached=await cache.match(cacheKey);
+    if(cached) return cached.json();
+  }
   const found=await fetchFlights({flights:[{date,fromAirport:from,toAirport:to}],trip:"one-way",seat:"economy",
     passengers:{adults:Number(req.adults),children:Number(req.children||0),infantsOnLap:Number(req.infants||0)},
     language:"zh-TW",currency:"TWD",region:"TW",maxStops:req.includeConnections?1:0},
-    {transport:"auto",timeoutMs:25000});
-  return (found.flights||[]).map(f=>mapFlight(f,from,to,date)).filter(Boolean)
+    {transport:"auto",timeoutMs:25000,retry:{attempts:1,baseDelayMs:2500,maxDelayMs:5000}});
+  const flights=(found.flights||[]).map(f=>mapFlight(f,from,to,date)).filter(Boolean)
     .sort((a,b)=>a.price-b.price).slice(0,12);
+  if(cache) await cache.put(cacheKey,new Response(JSON.stringify(flights),{
+    headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=300"},
+  }));
+  return flights;
 }
 
 export default {
@@ -107,7 +125,9 @@ export default {
       return json({ok:true,results,warnings:[],fetchedAt:new Date().toISOString(),
         queryCount:combos.length*req.originAirportCodes.length*req.destinationAirportCodes.length*(req.tripType==="roundTrip"?2:1)},200,origin);
     } catch(e) {
-      const message=/captcha/i.test(e.message)?"Google Flights 暫時要求驗證，請稍後再試。":e.message||"即時航班查詢失敗";
+      const message=e.status===429||/429|too many requests|rate limit/i.test(e.message||"")
+        ?"Google Flights 暫時限制查詢頻率，請等幾分鐘後再試；此結果沒有使用模擬資料。"
+        :/captcha/i.test(e.message||"")?"Google Flights 暫時要求驗證，請稍後再試。":e.message||"即時航班查詢失敗";
       return json({ok:false,error:message,results:[]},502,origin);
     }
   }
